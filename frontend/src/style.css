@@ -1,0 +1,9 @@
+html, body {
+    margin: 0;
+    background-color: #0a0d11;
+    color: white;
+}
+
+#app {
+    height: 100vh;
+}

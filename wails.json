@@ -1,0 +1,13 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "ForzaTelemetryClient",
+  "outputfilename": "ForzaTelemetryClient",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "productVersion": "0.0.5",
+    "name": "JonaWU"
+  }
+}
