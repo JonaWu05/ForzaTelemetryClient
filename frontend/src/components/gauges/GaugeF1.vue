@@ -112,7 +112,6 @@ const rpmColor = computed(() => {
   border-radius: 50%;
   background: #0d1520;
   border: 1px solid #1a2535;
-  transition: background 0.04s, box-shadow 0.04s;
 }
 
 .shift-light.active {

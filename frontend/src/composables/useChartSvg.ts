@@ -14,6 +14,9 @@ export function makeXStrings(cw: number): readonly string[] {
   return Array.from({ length: BUF_LEN }, (_, j) => ((j - 1) * STEP_W).toFixed(1))
 }
 
+// Reused across calls — safe because JS is single-threaded and join() copies before return.
+const _buildParts = new Array<string>(BUF_LEN)
+
 // Build SVG polyline points string from a ring buffer.
 // head = index of most recently written element.
 // j=0 → oldest (off-screen left), j=BUF_LEN-1 → newest (right edge).
@@ -23,11 +26,10 @@ export function buildPoints(
   xStrs: readonly string[],
   mapY: (v: number) => string,
 ): string {
-  const parts = new Array<string>(BUF_LEN)
   for (let j = 0; j < BUF_LEN; j++) {
-    parts[j] = `${xStrs[j]},${mapY(buf[(head + 1 + j) % BUF_LEN])}`
+    _buildParts[j] = `${xStrs[j]},${mapY(buf[(head + 1 + j) % BUF_LEN])}`
   }
-  return parts.join(' ')
+  return _buildParts.join(' ')
 }
 
 // Manages RAF scroll animation and push-rate throttling.

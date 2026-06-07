@@ -30,6 +30,7 @@ const dotY = computed(() => {
 const dotColor  = computed(() => gColor(combinedG.value))
 const latColor  = computed(() => gColor(Math.abs(latG.value)))
 const longColor = computed(() => gColor(Math.abs(longG.value)))
+const isRaceOn  = computed(() => props.telemetry.IsRaceOn === 1)
 
 const TRAIL_LEN = 40
 const trail = useRingBuffer(TRAIL_LEN, () => ({ x: 100, y: 100 }))
@@ -72,7 +73,8 @@ watch([dotX, dotY], ([x, y]) => {
           <polyline :points="trailPoints"
             fill="none" stroke-width="6" stroke-linecap="round"
             :stroke="dotColor" opacity="0.25" />
-          <circle :cx="dotX" :cy="dotY" r="12" :fill="dotColor" class="g-glow" />
+          <circle :cx="dotX" :cy="dotY" r="12" :fill="dotColor" class="g-glow"
+            :style="{ animationPlayState: isRaceOn ? 'running' : 'paused' }" />
           <circle :cx="dotX" :cy="dotY" r="6"  :fill="dotColor" />
         </svg>
       </div>

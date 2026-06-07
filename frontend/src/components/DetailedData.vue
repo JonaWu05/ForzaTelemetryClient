@@ -514,7 +514,7 @@ const tyres = computed(() => [
 
 /* ── Bars ── */
 .h-bar-track { height: 5px; background: #070a0e; border-radius: 3px; overflow: hidden; }
-.h-bar-fill  { height: 100%; border-radius: 3px; transition: width 0.05s ease-out; }
+.h-bar-fill  { height: 100%; border-radius: 3px; }
 
 /* ── RPM ── */
 .rpm-row { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
@@ -526,11 +526,11 @@ const tyres = computed(() => [
 .inp-row  { display: flex; align-items: center; gap: 6px; }
 .inp-lbl  { font-size: 9px; font-weight: 800; color: #3a5268; width: 26px; flex: 0 0 26px; letter-spacing: 0.5px; }
 .inp-track { flex: 1; height: 6px; background: #070a0e; border-radius: 3px; overflow: hidden; }
-.inp-fill  { height: 100%; border-radius: 3px; transition: width 0.05s ease-out; }
+.inp-fill  { height: 100%; border-radius: 3px; }
 .inp-num   { font-size: 10px; font-weight: 700; width: 32px; text-align: right; color: #8a9ab0; }
 
 .steer-track { overflow: visible; position: relative; }
-.steer-fill  { position: absolute; top: 0; bottom: 0; background: #60a5fa; border-radius: 3px; transition: left 0.05s, width 0.05s; }
+.steer-fill  { position: absolute; top: 0; bottom: 0; background: #60a5fa; border-radius: 3px; }
 .steer-mid   { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: #2d3f55; }
 
 /* ── Lap ── */
@@ -574,7 +574,7 @@ const tyres = computed(() => [
 .tyre-row  { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 3px 0; border-bottom: 1px solid #0a1018; }
 .tyre-lbl  { color: #4a6475; font-size: 10px; }
 .tyre-susp-bar  { height: 4px; background: #111822; border-radius: 2px; overflow: hidden; }
-.tyre-susp-fill { height: 100%; background: linear-gradient(90deg, #1d4ed8, #60a5fa); border-radius: 2px; transition: width 0.05s; }
+.tyre-susp-fill { height: 100%; background: linear-gradient(90deg, #1d4ed8, #60a5fa); border-radius: 2px; }
 
 /* ── Attitude & Suspension ── */
 .att-layout {
@@ -598,7 +598,7 @@ const tyres = computed(() => [
   gap: 8px;
 }
 .susp-cell   { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 0; }
-.susp-cell-id { font-size: 11px; font-weight: 800; font-family: 'Consolas', monospace; transition: color 0.1s; }
+.susp-cell-id { font-size: 11px; font-weight: 800; font-family: 'Consolas', monospace; }
 .susp-cell-track {
   flex: 1;
   width: 22px;
@@ -613,7 +613,6 @@ const tyres = computed(() => [
 }
 .susp-cell-fill {
   width: 100%;
-  transition: height 0.05s ease-out, background 0.1s;
 }
 
 /* ── Utilities ── */

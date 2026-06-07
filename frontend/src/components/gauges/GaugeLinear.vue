@@ -129,7 +129,6 @@ const rpmTicks = computed(() => {
 }
 .rpm-bar-fill {
   height: 100%;
-  transition: width 0.05s ease-out;
 }
 .redline-marker {
   position: absolute;

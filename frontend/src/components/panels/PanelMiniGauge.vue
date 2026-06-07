@@ -284,7 +284,7 @@ const needlePoints = computed(() => {
 .mg-top { display: flex; align-items: baseline; justify-content: space-between; }
 .mg-speed { font-size: 38px; font-weight: 800; color: #ffffff; line-height: 1; }
 .mg-unit  { font-size: 11px; color: #4a6475; font-weight: 600; margin-left: 3px; }
-.mg-gear  { font-size: 44px; font-weight: 800; line-height: 1; transition: color 0.1s; }
+.mg-gear  { font-size: 44px; font-weight: 800; line-height: 1; }
 
 .mg-bar-track {
   position: relative;
@@ -297,7 +297,6 @@ const needlePoints = computed(() => {
 .mg-bar-fill {
   height: 100%;
   border-radius: 3px;
-  transition: width 0.05s ease-out, background 0.1s;
 }
 .mg-redline-mark {
   position: absolute;

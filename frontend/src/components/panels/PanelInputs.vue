@@ -140,7 +140,6 @@ const showChart = ref(true)
 .inp-fill {
   height: 100%;
   border-radius: 3px;
-  transition: width 0.05s ease-out;
 }
 
 .throttle { background: #2ed573; box-shadow: 0 0 8px rgba(46, 213, 115, 0.3); }

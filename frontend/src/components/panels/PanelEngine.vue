@@ -211,7 +211,7 @@ const showChart = ref(true)
   border: 1px solid #151e29;
 }
 
-.bar-fill { height: 100%; border-radius: 3px; transition: width 0.05s ease-out; }
+.bar-fill { height: 100%; border-radius: 3px; }
 .boost-fill { background: #a855f7; box-shadow: 0 0 8px rgba(168, 85, 247, 0.3); }
 .fuel-fill  { background: linear-gradient(90deg, #ff6b35, #ffa502); }
 
