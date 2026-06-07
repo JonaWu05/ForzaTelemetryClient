@@ -4,7 +4,7 @@ import { shallowReactive, reactive, onMounted, ref, computed, watch, type Compon
 import { chartFps as globalChartFps } from './composables/useChartSettings'
 import type { Telemetry } from './types/telemetry'
 import { getVehicleName } from './data/carOrdinals'
-import TrackMap from './components/TrackMap.vue'
+// import TrackMap from './components/TrackMap.vue'
 import DetailedData from './components/DetailedData.vue'
 import AppHeader, { type TabId } from './components/AppHeader.vue'
 import GaugePanel from './components/gauges/GaugePanel.vue'
@@ -13,7 +13,7 @@ import PanelTire from './components/panels/PanelTire.vue'
 import PanelInputs from './components/panels/PanelInputs.vue'
 import PanelEngine from './components/panels/PanelEngine.vue'
 import PanelLap from './components/panels/PanelLap.vue'
-import PanelMap from './components/panels/PanelMap.vue'
+// import PanelMap from './components/panels/PanelMap.vue'
 import PanelGForce from './components/panels/PanelGForce.vue'
 import PanelDynamics from './components/panels/PanelDynamics.vue'
 import PanelBalance from './components/panels/PanelBalance.vue'
@@ -26,7 +26,7 @@ const PANEL_COMPONENTS: Record<string, Component> = {
   inputs: PanelInputs,
   engine: PanelEngine,
   lap: PanelLap,
-  map: PanelMap,
+  // map: PanelMap,
   gforce: PanelGForce,
   dynamics: PanelDynamics,
   balance: PanelBalance,
@@ -178,6 +178,16 @@ const subGridCols = computed(() =>
 
 onMounted(async () => {
   (document.body.style as any).zoom = '100%'
+
+  if ('PerformanceObserver' in window) {
+    const obs = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        console.warn(`[perf] long task ${e.duration.toFixed(1)}ms @ ${e.startTime.toFixed(0)}ms`, e)
+      }
+    })
+    obs.observe({ type: 'longtask', buffered: true })
+  }
+
   await loadSettings()
 
   const go = (window as any).go
@@ -190,10 +200,18 @@ onMounted(async () => {
 
   const rt = (window as any).runtime
   if (rt) {
+    let _cachedOrdinal = -1, _cachedVehicleName = ''
     rt.EventsOn('forza-data', (data: any) => {
-      data.VehicleName = getVehicleName(data.CarOrdinal)
+      performance.mark('forza-data:start')
+      if (data.CarOrdinal !== _cachedOrdinal) {
+        _cachedOrdinal = data.CarOrdinal
+        _cachedVehicleName = getVehicleName(data.CarOrdinal)
+      }
+      data.VehicleName = _cachedVehicleName
       Object.assign(t, data)
       _pktsBuf++
+      performance.mark('forza-data:end')
+      performance.measure('forza-data', 'forza-data:start', 'forza-data:end')
     })
   }
 })
@@ -216,9 +234,9 @@ onMounted(async () => {
         <DetailedData :telemetry="t" />
       </div>
 
-      <div v-if="activeTab === 'map'" style="height: 100%;">
+      <!-- <div v-if="activeTab === 'map'" style="height: 100%;">
         <TrackMap :telemetry="t" />
-      </div>
+      </div> -->
 
       <div v-if="activeTab === 'settings'" style="height: 100%;">
         <SettingsPanel :settings="settings" @update:showGauge="onShowGauge" @update:gaugeStyle="onGaugeStyle"

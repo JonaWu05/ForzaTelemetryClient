@@ -98,6 +98,7 @@ function gameCoordsToLatLng(gameX: number, gameZ: number): L.LatLng {
 function updatePlayerMarker(x: number, z: number, yaw: number) {
     if (!map || !playerMarker) return;
 
+    performance.mark('map:start')
     const newLatLng = gameCoordsToLatLng(x, z);
     playerMarker.setLatLng(newLatLng);
 
@@ -108,13 +109,19 @@ function updatePlayerMarker(x: number, z: number, yaw: number) {
     packetCounter++;
     if (packetCounter >= POSITION_UPDATE_INTERVAL) {
         packetCounter = 0;
+        performance.mark('map:panTo')
         map.panTo(newLatLng, { animate: false });
     }
+    performance.mark('map:end')
+    performance.measure('map-update', 'map:start', 'map:end')
 }
 
 watch(
     () => [props.telemetry.PositionX, props.telemetry.PositionZ, props.telemetry.Yaw],
-    ([newX, newZ, newYaw]) => updatePlayerMarker(newX, newZ, newYaw),
+    ([newX, newZ, newYaw]) => {
+        if (document.hidden) return
+        updatePlayerMarker(newX, newZ, newYaw)
+    },
 );
 
 function resetView() {

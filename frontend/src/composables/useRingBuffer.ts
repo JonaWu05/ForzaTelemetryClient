@@ -1,4 +1,4 @@
-import { ref, computed, isRef, type Ref, type ComputedRef } from 'vue'
+import { ref } from 'vue'
 
 
 export function useRingBuffer<T>(length: number, init: () => T) {
@@ -30,31 +30,3 @@ export function useRingBuffer<T>(length: number, init: () => T) {
   }
 }
 
-interface NumberRing {
-  version: Ref<number>
-  readOrdered: () => number[]
-  length: number
-}
-
-
-export function toChartPoints(
-  ring: NumberRing,
-  chartW: number,
-  chartH: number,
-  maxRef: Ref<number> | number,
-  margin = 2
-): ComputedRef<string> {
-  const { length } = ring
-  const preX = Array.from({ length }, (_, i) => Math.round((i / (length - 1)) * chartW))
-  return computed(() => {
-    ring.version.value
-    const mx = isRef(maxRef) ? maxRef.value : maxRef
-    const ordered = ring.readOrdered()
-    let pts = ''
-    for (let i = 0; i < length; i++) {
-      if (i > 0) pts += ' '
-      pts += `${preX[i]},${Math.round(chartH - (ordered[i] / mx) * (chartH - margin))}`
-    }
-    return pts
-  })
-}

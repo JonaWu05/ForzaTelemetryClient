@@ -1,7 +1,7 @@
 //主選單與分頁切換
 
 <script lang="ts" setup>
-export type TabId = 'gauge' | 'data' | 'map' | 'settings' | 'guide'
+export type TabId = 'gauge' | 'data' | /* 'map' | */ 'settings' | 'guide'
 
 defineProps<{
   activeTab: TabId
@@ -25,7 +25,7 @@ const emit = defineEmits<{
       <div class="tabs">
         <button :class="{ active: activeTab === 'gauge' }" @click="emit('update:activeTab', 'gauge')">Gauge</button>
         <button :class="{ active: activeTab === 'data' }" @click="emit('update:activeTab', 'data')">Data</button>
-        <button :class="{ active: activeTab === 'map' }" @click="emit('update:activeTab', 'map')">Map</button>
+        <!-- <button :class="{ active: activeTab === 'map' }" @click="emit('update:activeTab', 'map')">Map</button> -->
       </div>
     </div>
     <div class="hdr-right">
