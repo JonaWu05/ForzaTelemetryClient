@@ -1,9 +1,9 @@
 //輸入面板，顯示油門、煞車、離合器和轉向的百分比
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -15,63 +15,37 @@ const steerRightWidth = computed(() => props.telemetry.Steer > 0 ?  props.teleme
 const steerLeftWidth  = computed(() => props.telemetry.Steer < 0 ? -props.telemetry.Steer / 127 * 50 : 0)
 const steerPctText    = computed(() => Math.round(props.telemetry.Steer / 127 * 100))
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 50
-const STEP_W = CW / (CHART_LEN - 1)
-
-// 多存一個點（index 0 在 x = -STEP_W，clip 外），translate 時填補左端空隙
-const thrArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const brkArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const cltArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-
-function makePoints(arr: number[], max: number, h: number): string {
-  return arr.map((v, i) => `${((i - 1) * STEP_W).toFixed(1)},${(h - (v / max) * (h - 2)).toFixed(1)}`).join(' ')
-}
-
-const thrPoints = computed(() => makePoints(thrArr.value, 100, CH))
-const brkPoints = computed(() => makePoints(brkArr.value, 100, CH))
-const cltPoints = computed(() => makePoints(cltArr.value, 100, CH))
-
-const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
-
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
-
-watch(
-  () => props.telemetry.TimestampMS,
-  () => {
-    const now = performance.now()
-    if (now - _lastPushMs < 1000 / chartFps.value) return
-    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-    _lastPushMs = now
-
-    thrArr.value = [...thrArr.value.slice(1), accelPct.value]
-    brkArr.value = [...brkArr.value.slice(1), brakePct.value]
-    cltArr.value = [...cltArr.value.slice(1), clutchPct.value]
-
-    if (_rafId) cancelAnimationFrame(_rafId)
-    _animStart = now
-    _rafId = requestAnimationFrame(animFrame)
-  }
-)
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
+const thrBuf = createBuf(), brkBuf = createBuf(), cltBuf = createBuf()
+let head = 0
 
 const showChart = ref(true)
+const canvasEl = ref<HTMLCanvasElement | null>(null)
+
+const series: CanvasSeries[] = [
+  {
+    buf: cltBuf, head: () => head, color: '#ffa502', lineWidth: 0.8, opacity: 0.8,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+  },
+  {
+    buf: brkBuf, head: () => head, color: '#ff4757', lineWidth: 1, opacity: 0.9,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+  },
+  {
+    buf: thrBuf, head: () => head, color: '#2ed573', lineWidth: 1,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+  },
+]
+
+const { tryPush } = useCanvasChart(canvasEl, series)
+
+watch(() => props.telemetry.TimestampMS, () => {
+  const now = performance.now()
+  if (!tryPush(now)) return
+  head = (head + 1) % BUF_LEN
+  thrBuf[head] = accelPct.value
+  brkBuf[head] = brakePct.value
+  cltBuf[head] = clutchPct.value
+})
 </script>
 
 <template>
@@ -119,23 +93,7 @@ const showChart = ref(true)
           <button class="chart-toggle-btn" @click="showChart = !showChart">{{ showChart ? '▲' : '▼' }}</button>
         </div>
         <div v-if="showChart" class="chart-wrap">
-          <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-            <defs>
-              <clipPath id="inp-clip">
-                <rect :x="0" :y="0" :width="CW" :height="CH" />
-              </clipPath>
-            </defs>
-            <!-- grid lines 靜態，不隨動畫偏移 -->
-            <line v-for="yf in [0.25, 0.5, 0.75]" :key="yf"
-              x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-              stroke="#0d1a26" stroke-width="0.5"/>
-            <!-- 動畫 group，clip 限制在 viewBox 內 -->
-            <g ref="chartGroup" clip-path="url(#inp-clip)">
-              <polyline :points="cltPoints" fill="none" stroke="#ffa502" stroke-width="0.8" opacity="0.8"/>
-              <polyline :points="brkPoints" fill="none" stroke="#ff4757" stroke-width="1" opacity="0.9"/>
-              <polyline :points="thrPoints" fill="none" stroke="#2ed573" stroke-width="1"/>
-            </g>
-          </svg>
+          <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
         </div>
       </div>
     </div>
@@ -168,7 +126,6 @@ const showChart = ref(true)
 .inp-fill {
   height: 100%;
   border-radius: 3px;
-  transition: width 0.05s ease-out;
 }
 
 .throttle { background: #2ed573; box-shadow: 0 0 8px rgba(46, 213, 115, 0.3); }

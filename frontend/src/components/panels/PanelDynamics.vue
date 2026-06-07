@@ -142,7 +142,6 @@ const bankTicks  = BANK_TICKS
   font-weight: 800;
   letter-spacing: 0.5px;
   font-family: 'Consolas', monospace;
-  transition: color 0.1s;
 }
 
 .susp-track {
@@ -160,7 +159,6 @@ const bankTicks  = BANK_TICKS
 
 .susp-fill {
   width: 100%;
-  transition: height 0.05s ease-out, background 0.1s;
 }
 
 .corner-pct {

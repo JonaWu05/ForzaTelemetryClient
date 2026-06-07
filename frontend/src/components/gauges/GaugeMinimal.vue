@@ -157,7 +157,6 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
 .rpm-thin-fill {
   position: absolute;
   left: 0; top: 0; bottom: 0;
-  transition: width 0.05s ease-out, background 0.1s;
 }
 .rpm-thin-redzone {
   position: absolute;

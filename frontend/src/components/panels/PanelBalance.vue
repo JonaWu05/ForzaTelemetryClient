@@ -4,9 +4,9 @@
 // 負值 = 後輪滑多 → 轉向過度 (OVERSTEER)
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, BUF_LEN, useCanvasChart } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -47,55 +47,35 @@ const needleTip = computed((): [number, number] => {
   return [CX + R_NEEDLE * Math.cos(rad), CY + R_NEEDLE * Math.sin(rad)]
 })
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 50
-const STEP_W = CW / (CHART_LEN - 1)
+// ── Canvas history chart ─────────────────────────────────────────────────
+const balBuf = createBuf()
+let head = 0
 
-const balArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
+const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-function makePoints(arr: number[], h: number): string {
-  return arr.map((v, i) => {
-    const y = Math.max(2, Math.min(h - 2, h / 2 - (v / SCALE) * (h / 2 - 4)))
-    return `${((i - 1) * STEP_W).toFixed(1)},${y.toFixed(1)}`
-  }).join(' ')
-}
+const series = [
+  {
+    buf: balBuf, head: () => head, color: '#00dfa8', lineWidth: 1.5,
+    mapY: (v: number, ch: number) => Math.max(2, Math.min(ch - 2, ch / 2 - (v / SCALE) * (ch / 2 - 4))),
+  },
+]
 
-const balPoints = computed(() => makePoints(balArr.value, CH))
-
-const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
-
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
+const { tryPush } = useCanvasChart(canvasEl, series, {
+  gridLines: [
+    { yFraction: 0.25 },
+    { yFraction: 0.5, color: '#1a2535', lineWidth: 1 },
+    { yFraction: 0.75 },
+  ],
+})
 
 watch(balance, (b) => {
   if (-b > peakOver.value)  peakOver.value  = -b
   if ( b > peakUnder.value) peakUnder.value =  b
   const now = performance.now()
-  if (now - _lastPushMs < 1000 / chartFps.value) return
-  _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-  _lastPushMs = now
-  balArr.value = [...balArr.value.slice(1), b]
-
-  if (_rafId) cancelAnimationFrame(_rafId)
-  _animStart = now
-  _rafId = requestAnimationFrame(animFrame)
+  if (!tryPush(now)) return
+  head = (head + 1) % BUF_LEN
+  balBuf[head] = b
 })
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
 
 const fmt = (v: number) => v.toFixed(1)
 </script>
@@ -173,21 +153,7 @@ const fmt = (v: number) => v.toFixed(1)
           <span class="over-col">▼ OVER</span>
         </div>
         <div class="hb-chart">
-          <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-            <defs>
-              <clipPath id="bal-hist-clip">
-                <rect :x="0" :y="0" :width="CW" :height="CH" />
-              </clipPath>
-            </defs>
-            <line v-for="yf in [0.25, 0.75]" :key="yf"
-              x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-              stroke="#0d1a26" stroke-width="0.5"/>
-            <line x1="0" :y1="CH * 0.5" :x2="CW" :y2="CH * 0.5"
-              stroke="#1a2535" stroke-width="1"/>
-            <g ref="chartGroup" clip-path="url(#bal-hist-clip)">
-              <polyline :points="balPoints" fill="none" stroke="#00dfa8" stroke-width="1.5"/>
-            </g>
-          </svg>
+          <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
         </div>
       </div>
 

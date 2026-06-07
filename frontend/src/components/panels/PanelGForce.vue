@@ -1,10 +1,11 @@
 ﻿//G力面板，顯示橫向、縱向和合成G力數值，並以圓形圖示表示當前G力狀態
 
 <script lang="ts" setup>
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 import { gColor } from '../../composables/useAdi'
 import { useRingBuffer } from '../../composables/useRingBuffer'
+import { chartFps } from '../../composables/useChartSettings'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -29,21 +30,26 @@ const dotY = computed(() => {
 const dotColor  = computed(() => gColor(combinedG.value))
 const latColor  = computed(() => gColor(Math.abs(latG.value)))
 const longColor = computed(() => gColor(Math.abs(longG.value)))
+const isRaceOn  = computed(() => props.telemetry.IsRaceOn === 1)
 
 const TRAIL_LEN = 40
 const trail = useRingBuffer(TRAIL_LEN, () => ({ x: 100, y: 100 }))
+const _trailParts = new Array<string>(TRAIL_LEN)
 
-watch([dotX, dotY], ([x, y]) => trail.push({ x, y }))
+let _lastTrailMs = 0
+const trailPoints = shallowRef('')
 
-const trailPoints = computed(() => {
-  trail.version.value
+watch([dotX, dotY], ([x, y]) => {
+  if (document.hidden) return
+  const now = performance.now()
+  if (now - _lastTrailMs < 1000 / chartFps.value) return
+  _lastTrailMs = now
+  trail.push({ x, y })
   const ordered = trail.readOrdered()
-  let pts = ''
   for (let i = 0; i < TRAIL_LEN; i++) {
-    if (i > 0) pts += ' '
-    pts += `${Math.round(ordered[i].x * 10) / 10},${Math.round(ordered[i].y * 10) / 10}`
+    _trailParts[i] = `${ordered[i].x.toFixed(1)},${ordered[i].y.toFixed(1)}`
   }
-  return pts
+  trailPoints.value = _trailParts.join(' ')
 })
 </script>
 
@@ -67,7 +73,8 @@ const trailPoints = computed(() => {
           <polyline :points="trailPoints"
             fill="none" stroke-width="6" stroke-linecap="round"
             :stroke="dotColor" opacity="0.25" />
-          <circle :cx="dotX" :cy="dotY" r="12" :fill="dotColor" class="g-glow" />
+          <circle :cx="dotX" :cy="dotY" r="12" :fill="dotColor" class="g-glow"
+            :style="{ animationPlayState: isRaceOn ? 'running' : 'paused' }" />
           <circle :cx="dotX" :cy="dotY" r="6"  :fill="dotColor" />
         </svg>
       </div>

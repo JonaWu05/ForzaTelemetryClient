@@ -3,6 +3,8 @@
 
 <script lang="ts" setup>
 import type { Telemetry } from '../../types/telemetry'
+import { tempCol } from '../../composables/useAdi'
+
 const props = defineProps<{ telemetry: Telemetry }>()
 
 const wheels = [
@@ -13,13 +15,6 @@ const wheels = [
 ] as const
 
 function fToC(f: number): number { return (f - 32) * 5 / 9 }
-
-function tempCol(temp: number): string {
-  if (temp > 120) return '#ff4757'
-  if (temp > 90)  return '#ffa502'
-  if (temp > 50)  return '#2ed573'
-  return '#74b9ff'
-}
 
 function suspPctText(val: number): string {
   return `${Math.min(Math.round(val * 100), 100)}%`
@@ -166,7 +161,6 @@ function slipRatioColor(val: number): string {
   right: 0;
   background: linear-gradient(180deg, #3b82f640, #1d4ed840);
   border-radius: 2px;
-  transition: height 0.05s ease-out;
 }
 .susp-v-fill::after {
   content: '';
@@ -218,7 +212,6 @@ function slipRatioColor(val: number): string {
   bottom: 0;
   left: 0;
   border-radius: 3px;
-  transition: width 0.05s ease-out, background 0.1s;
 }
 
 /* center-origin track */
@@ -239,7 +232,6 @@ function slipRatioColor(val: number): string {
   top: 0;
   bottom: 0;
   border-radius: 2px;
-  transition: width 0.05s ease-out;
 }
 
 
@@ -249,6 +241,5 @@ function slipRatioColor(val: number): string {
   width: 34px;
   flex: 0 0 34px;
   text-align: right;
-  transition: color 0.1s;
 }
 </style>

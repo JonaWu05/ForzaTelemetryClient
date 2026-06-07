@@ -4,7 +4,7 @@ import { shallowReactive, reactive, onMounted, ref, computed, watch, type Compon
 import { chartFps as globalChartFps } from './composables/useChartSettings'
 import type { Telemetry } from './types/telemetry'
 import { getVehicleName } from './data/carOrdinals'
-import TrackMap from './components/TrackMap.vue'
+// import TrackMap from './components/TrackMap.vue'
 import DetailedData from './components/DetailedData.vue'
 import AppHeader, { type TabId } from './components/AppHeader.vue'
 import GaugePanel from './components/gauges/GaugePanel.vue'
@@ -13,7 +13,7 @@ import PanelTire from './components/panels/PanelTire.vue'
 import PanelInputs from './components/panels/PanelInputs.vue'
 import PanelEngine from './components/panels/PanelEngine.vue'
 import PanelLap from './components/panels/PanelLap.vue'
-import PanelMap from './components/panels/PanelMap.vue'
+// import PanelMap from './components/panels/PanelMap.vue'
 import PanelGForce from './components/panels/PanelGForce.vue'
 import PanelDynamics from './components/panels/PanelDynamics.vue'
 import PanelBalance from './components/panels/PanelBalance.vue'
@@ -26,7 +26,7 @@ const PANEL_COMPONENTS: Record<string, Component> = {
   inputs: PanelInputs,
   engine: PanelEngine,
   lap: PanelLap,
-  map: PanelMap,
+  // map: PanelMap,
   gforce: PanelGForce,
   dynamics: PanelDynamics,
   balance: PanelBalance,
@@ -52,13 +52,8 @@ const t = shallowReactive<Telemetry>({
   TireSlipAngleFL: 0, TireSlipAngleFR: 0, TireSlipAngleRL: 0, TireSlipAngleRR: 0,
   TireCombinedSlipFL: 0, TireCombinedSlipFR: 0, TireCombinedSlipRL: 0, TireCombinedSlipRR: 0,
   WheelRotationSpeedFL: 0, WheelRotationSpeedFR: 0, WheelRotationSpeedRL: 0, WheelRotationSpeedRR: 0,
-  WheelOnRumbleStripFL: 0, WheelOnRumbleStripFR: 0, WheelOnRumbleStripRL: 0, WheelOnRumbleStripRR: 0,
   SuspTravelMetersFL: 0, SuspTravelMetersFR: 0, SuspTravelMetersRL: 0, SuspTravelMetersRR: 0,
-  WheelInPuddleDepthFL: 0, WheelInPuddleDepthFR: 0, WheelInPuddleDepthRL: 0, WheelInPuddleDepthRR: 0,
-  SurfaceRumbleFL: 0, SurfaceRumbleFR: 0, SurfaceRumbleRL: 0, SurfaceRumbleRR: 0,
   CarOrdinal: 0, CarClass: -1, CarPerformanceIndex: 0, DrivetrainType: -1, NumCylinders: 0,
-  // ── FH6 ───────────────────────────────────────────────────────────────
-  CarGroup: 0, SmashableVelDiff: 0, SmashableMass: 0,
   // ── Dash ──────────────────────────────────────────────────────────────
   PositionX: 0, PositionY: 0, PositionZ: 0,
   SpeedMps: 0, Power: 0, Torque: 0,
@@ -67,7 +62,6 @@ const t = shallowReactive<Telemetry>({
   BestLap: 0, LastLap: 0, CurrentLap: 0, CurrentRaceTime: 0,
   LapNumber: 0, RacePosition: 0,
   Accel: 0, Brake: 0, Clutch: 0, HandBrake: 0, Gear: 11, Steer: 0,
-  NormalizedDrivingLine: 0, NormalizedAIBrakeDifference: 0,
   VehicleName: '',
 })
 
@@ -178,6 +172,16 @@ const subGridCols = computed(() =>
 
 onMounted(async () => {
   (document.body.style as any).zoom = '100%'
+
+  if ('PerformanceObserver' in window) {
+    const obs = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        console.warn(`[perf] long task ${e.duration.toFixed(1)}ms @ ${e.startTime.toFixed(0)}ms`, e)
+      }
+    })
+    obs.observe({ type: 'longtask', buffered: true })
+  }
+
   await loadSettings()
 
   const go = (window as any).go
@@ -190,8 +194,13 @@ onMounted(async () => {
 
   const rt = (window as any).runtime
   if (rt) {
+    let _cachedOrdinal = -1, _cachedVehicleName = ''
     rt.EventsOn('forza-data', (data: any) => {
-      data.VehicleName = getVehicleName(data.CarOrdinal)
+      if (data.CarOrdinal !== _cachedOrdinal) {
+        _cachedOrdinal = data.CarOrdinal
+        _cachedVehicleName = getVehicleName(data.CarOrdinal)
+      }
+      data.VehicleName = _cachedVehicleName
       Object.assign(t, data)
       _pktsBuf++
     })
@@ -216,9 +225,9 @@ onMounted(async () => {
         <DetailedData :telemetry="t" />
       </div>
 
-      <div v-if="activeTab === 'map'" style="height: 100%;">
+      <!-- <div v-if="activeTab === 'map'" style="height: 100%;">
         <TrackMap :telemetry="t" />
-      </div>
+      </div> -->
 
       <div v-if="activeTab === 'settings'" style="height: 100%;">
         <SettingsPanel :settings="settings" @update:showGauge="onShowGauge" @update:gaugeStyle="onGaugeStyle"

@@ -1,9 +1,9 @@
 //引擎面板，顯示動力、扭矩、增壓和燃油狀態
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -12,72 +12,44 @@ const torqueNm = computed(() => props.telemetry.Torque)
 const fuelPct  = computed(() => props.telemetry.Fuel * 100)
 const boostBar = computed(() => props.telemetry.Boost / 14.503)
 
-const peakHP = ref(0)
-const peakNm = ref(0)
+const peakHP = ref(0), peakNm = ref(0)
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 50
-const STEP_W = CW / (CHART_LEN - 1)
-
-const hpArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const nmArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const hpMax = ref(1)
-const nmMax = ref(1)
-
-function makePoints(arr: number[], max: number, h: number, margin = 4): string {
-  const m = max || 1
-  return arr.map((v, i) => `${((i - 1) * STEP_W).toFixed(1)},${(h - (v / m) * (h - margin)).toFixed(1)}`).join(' ')
-}
-
-const hpPoints = computed(() => makePoints(hpArr.value, hpMax.value, CH))
-const nmPoints = computed(() => makePoints(nmArr.value, nmMax.value, CH))
-
-const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
-
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
-
-watch(
-  () => props.telemetry.TimestampMS,
-  () => {
-    const hp = powerHP.value
-    const nm = torqueNm.value
-    if (hp > peakHP.value) peakHP.value = hp
-    if (nm > peakNm.value) peakNm.value = nm
-
-    const now = performance.now()
-    if (now - _lastPushMs < 1000 / chartFps.value) return
-    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-    _lastPushMs = now
-
-    if (hp > hpMax.value) hpMax.value = hp
-    if (nm > nmMax.value) nmMax.value = nm
-    hpArr.value = [...hpArr.value.slice(1), hp]
-    nmArr.value = [...nmArr.value.slice(1), nm]
-
-    if (_rafId) cancelAnimationFrame(_rafId)
-    _animStart = now
-    _rafId = requestAnimationFrame(animFrame)
-  }
-)
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
+const hpBuf = createBuf(), nmBuf = createBuf()
+let head = 0
+const hpMax = ref(1), nmMax = ref(1)
 
 const showChart = ref(true)
+const canvasEl = ref<HTMLCanvasElement | null>(null)
+
+const margin = 4
+const series: CanvasSeries[] = [
+  {
+    buf: nmBuf, head: () => head, color: '#a78bfa', lineWidth: 0.8, opacity: 0.8,
+    mapY: (v, ch) => ch - (v / nmMax.value) * (ch - margin),
+  },
+  {
+    buf: hpBuf, head: () => head, color: '#00dfa8', lineWidth: 0.8,
+    mapY: (v, ch) => ch - (v / hpMax.value) * (ch - margin),
+  },
+]
+
+const { tryPush } = useCanvasChart(canvasEl, series)
+
+watch(() => props.telemetry.TimestampMS, () => {
+  const hp = powerHP.value
+  const tq = torqueNm.value
+  if (hp > peakHP.value) peakHP.value = hp
+  if (tq > peakNm.value) peakNm.value = tq
+
+  const now = performance.now()
+  if (!tryPush(now)) return
+
+  head = (head + 1) % BUF_LEN
+  hpBuf[head] = hp
+  nmBuf[head] = tq
+  if (hp > hpMax.value) hpMax.value = hp
+  if (tq > nmMax.value) nmMax.value = tq
+})
 </script>
 
 <template>
@@ -108,20 +80,7 @@ const showChart = ref(true)
           <button class="chart-toggle-btn" @click="showChart = !showChart">{{ showChart ? '▲' : '▼' }}</button>
         </div>
         <div v-if="showChart" class="chart-wrap">
-          <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-            <defs>
-              <clipPath id="eng-clip">
-                <rect :x="0" :y="0" :width="CW" :height="CH" />
-              </clipPath>
-            </defs>
-            <line v-for="yf in [0.25, 0.5, 0.75]" :key="yf"
-              x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-              stroke="#0d1a26" stroke-width="0.5"/>
-            <g ref="chartGroup" clip-path="url(#eng-clip)">
-              <polyline :points="nmPoints" fill="none" stroke="#a78bfa" stroke-width="0.8" opacity="0.8"/>
-              <polyline :points="hpPoints" fill="none" stroke="#00dfa8" stroke-width="0.8"/>
-            </g>
-          </svg>
+          <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
         </div>
       </div>
 
@@ -240,7 +199,7 @@ const showChart = ref(true)
   border: 1px solid #151e29;
 }
 
-.bar-fill { height: 100%; border-radius: 3px; transition: width 0.05s ease-out; }
+.bar-fill { height: 100%; border-radius: 3px; }
 .boost-fill { background: #a855f7; box-shadow: 0 0 8px rgba(168, 85, 247, 0.3); }
 .fuel-fill  { background: linear-gradient(90deg, #ff6b35, #ffa502); }
 

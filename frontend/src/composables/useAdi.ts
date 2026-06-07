@@ -1,5 +1,5 @@
 // ADI（人工地平線）計算 composable：將遙測 Roll/Pitch（rad）轉為度數與 SVG Y 軸偏移，並預先計算俯仰刻度線與坡度刻度位置
-import { computed, type Ref } from 'vue'
+import { computed, reactive, watchEffect, type Ref } from 'vue'
 
 const TO_DEG = 180 / Math.PI
 
@@ -29,14 +29,15 @@ export function useAdi(telemetry: Ref<any> | { value: any }) {
   const pitchDeg   = computed(() => telemetry.value.Pitch * TO_DEG)
   const pitchOffset = computed(() => Math.max(-72, Math.min(72, pitchDeg.value * 2.5)))
 
-  const suspLeft = computed(() => [
-    { id: 'FL', v: telemetry.value.NormSuspTravelFL },
-    { id: 'RL', v: telemetry.value.NormSuspTravelRL },
-  ])
-  const suspRight = computed(() => [
-    { id: 'FR', v: telemetry.value.NormSuspTravelFR },
-    { id: 'RR', v: telemetry.value.NormSuspTravelRR },
-  ])
+  const suspLeft  = reactive([{ id: 'FL', v: 0 }, { id: 'RL', v: 0 }])
+  const suspRight = reactive([{ id: 'FR', v: 0 }, { id: 'RR', v: 0 }])
+
+  watchEffect(() => {
+    suspLeft[0].v  = telemetry.value.NormSuspTravelFL
+    suspLeft[1].v  = telemetry.value.NormSuspTravelRL
+    suspRight[0].v = telemetry.value.NormSuspTravelFR
+    suspRight[1].v = telemetry.value.NormSuspTravelRR
+  })
 
   return { rollDeg, pitchDeg, pitchOffset, suspLeft, suspRight }
 }
