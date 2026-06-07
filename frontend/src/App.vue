@@ -52,13 +52,8 @@ const t = shallowReactive<Telemetry>({
   TireSlipAngleFL: 0, TireSlipAngleFR: 0, TireSlipAngleRL: 0, TireSlipAngleRR: 0,
   TireCombinedSlipFL: 0, TireCombinedSlipFR: 0, TireCombinedSlipRL: 0, TireCombinedSlipRR: 0,
   WheelRotationSpeedFL: 0, WheelRotationSpeedFR: 0, WheelRotationSpeedRL: 0, WheelRotationSpeedRR: 0,
-  WheelOnRumbleStripFL: 0, WheelOnRumbleStripFR: 0, WheelOnRumbleStripRL: 0, WheelOnRumbleStripRR: 0,
   SuspTravelMetersFL: 0, SuspTravelMetersFR: 0, SuspTravelMetersRL: 0, SuspTravelMetersRR: 0,
-  WheelInPuddleDepthFL: 0, WheelInPuddleDepthFR: 0, WheelInPuddleDepthRL: 0, WheelInPuddleDepthRR: 0,
-  SurfaceRumbleFL: 0, SurfaceRumbleFR: 0, SurfaceRumbleRL: 0, SurfaceRumbleRR: 0,
   CarOrdinal: 0, CarClass: -1, CarPerformanceIndex: 0, DrivetrainType: -1, NumCylinders: 0,
-  // ── FH6 ───────────────────────────────────────────────────────────────
-  CarGroup: 0, SmashableVelDiff: 0, SmashableMass: 0,
   // ── Dash ──────────────────────────────────────────────────────────────
   PositionX: 0, PositionY: 0, PositionZ: 0,
   SpeedMps: 0, Power: 0, Torque: 0,
@@ -67,7 +62,6 @@ const t = shallowReactive<Telemetry>({
   BestLap: 0, LastLap: 0, CurrentLap: 0, CurrentRaceTime: 0,
   LapNumber: 0, RacePosition: 0,
   Accel: 0, Brake: 0, Clutch: 0, HandBrake: 0, Gear: 11, Steer: 0,
-  NormalizedDrivingLine: 0, NormalizedAIBrakeDifference: 0,
   VehicleName: '',
 })
 
@@ -202,7 +196,6 @@ onMounted(async () => {
   if (rt) {
     let _cachedOrdinal = -1, _cachedVehicleName = ''
     rt.EventsOn('forza-data', (data: any) => {
-      performance.mark('forza-data:start')
       if (data.CarOrdinal !== _cachedOrdinal) {
         _cachedOrdinal = data.CarOrdinal
         _cachedVehicleName = getVehicleName(data.CarOrdinal)
@@ -210,8 +203,6 @@ onMounted(async () => {
       data.VehicleName = _cachedVehicleName
       Object.assign(t, data)
       _pktsBuf++
-      performance.mark('forza-data:end')
-      performance.measure('forza-data', 'forza-data:start', 'forza-data:end')
     })
   }
 })

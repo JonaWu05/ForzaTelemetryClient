@@ -54,6 +54,8 @@ $senderScript = {
     $OFF_CAR_CLASS    = 216   # int32
     # Dash
     $OFF_SPEED_MPS    = 256   # float32  (244+12)
+    $OFF_POWER        = 260   # float32  (244+16) Watts
+    $OFF_TORQUE       = 264   # float32  (244+20) Nm
     $OFF_TIRE_TEMP_FL = 268   # float32 x4  (244+24)
     $OFF_FUEL         = 288   # float32
     $OFF_GEAR         = 319   # uint8
@@ -73,14 +75,19 @@ $senderScript = {
         $t  += $intervalMs / 1000.0
         $ts += 1
 
-        $rpm   = [float](3000 + 3000 * [math]::Abs([math]::Sin($t * 0.8)))
-        $lat   = [float]([math]::Sin($t * 0.7) * 8)
-        $lon   = [float]([math]::Sin($t * 1.3) * 6)
-        $susp  = [float]([math]::Abs([math]::Sin($t * 1.1)) * 0.7)
-        $speed = [float](30 + 20 * [math]::Sin($t * 0.3))
-        $accel = [byte]([math]::Max(0, [math]::Min(255, 128 + 127 * [math]::Sin($t * 1.2))))
-        $brake = [byte]([math]::Max(0, [math]::Min(255, 60  * [math]::Max(0, [math]::Sin($t * 0.9 + 1)))))
-        $steer = [byte](([int][math]::Max(-127, [math]::Min(127, 80 * [math]::Sin($t * 0.5)))) -band 0xFF)
+        # Full-range sweep: RPM 800–8000, G ±3, speed 0–250 kmh, fast oscillation
+        $rpm    = [float](800  + 7200 * [math]::Abs([math]::Sin($t * 2.1)))
+        $lat    = [float]([math]::Sin($t * 1.7) * 29.4)   # ±3 G  (3 * 9.81)
+        $lon    = [float]([math]::Sin($t * 2.3) * 24.5)   # ±2.5 G
+        $susp   = [float]([math]::Abs([math]::Sin($t * 2.5)))          # 0–1.0 full travel
+        $speed  = [float]([math]::Abs([math]::Sin($t * 0.7)) * 250)    # 0–250 kmh
+        $accel  = [byte]([math]::Max(0, [math]::Min(255, 127 + 128 * [math]::Sin($t * 3.1))))
+        $brake  = [byte]([math]::Max(0, [math]::Min(255, 255 * [math]::Max(0, [math]::Sin($t * 2.8 + 1)))))
+        $steer  = [byte](([int][math]::Max(-127, [math]::Min(127, 127 * [math]::Sin($t * 1.9)))) -band 0xFF)
+        # Torque curve peaks at ~50% redline, falls off at high RPM (realistic shape)
+        $rpmFrac  = $rpm / 8000.0
+        $torqueNm = [float](150 + 550 * [math]::Sin($rpmFrac * [math]::PI))   # 150–700 Nm
+        $powerW   = [float]($torqueNm * $rpm * [math]::PI / 30)                # P = T × ω
 
         # ── Sled ──
         (i32b 1).CopyTo($pkt, $OFF_IS_RACE_ON)
@@ -90,32 +97,36 @@ $senderScript = {
         (f32b $rpm).CopyTo($pkt, $OFF_ENG_RPM)
         (f32b $lat).CopyTo($pkt, $OFF_ACCEL_X)
         (f32b $lon).CopyTo($pkt, $OFF_ACCEL_Z)
-        # NormSuspTravel FL FR RL RR
-        (f32b $susp).CopyTo($pkt,              $OFF_NORM_SUSP_FL)
-        (f32b ([float]($susp * 0.9))).CopyTo($pkt, $OFF_NORM_SUSP_FL + 4)
-        (f32b ([float]($susp * 0.8))).CopyTo($pkt, $OFF_NORM_SUSP_FL + 8)
-        (f32b ([float]($susp * 0.95))).CopyTo($pkt,$OFF_NORM_SUSP_FL + 12)
-        # TireSlipRatio x4
-        (f32b ([float]([math]::Sin($t * 2)     * 0.2))).CopyTo($pkt, $OFF_SLIP_RATIO)
-        (f32b ([float]([math]::Sin($t * 2 + 1) * 0.2))).CopyTo($pkt, $OFF_SLIP_RATIO + 4)
-        (f32b ([float]([math]::Sin($t * 2 + 2) * 0.2))).CopyTo($pkt, $OFF_SLIP_RATIO + 8)
-        (f32b ([float]([math]::Sin($t * 2 + 3) * 0.2))).CopyTo($pkt, $OFF_SLIP_RATIO + 12)
+        # NormSuspTravel FL FR RL RR — each wheel independent phase
+        (f32b $susp).CopyTo($pkt, $OFF_NORM_SUSP_FL)
+        (f32b ([float]([math]::Abs([math]::Sin($t * 2.5 + 0.8))))).CopyTo($pkt, $OFF_NORM_SUSP_FL + 4)
+        (f32b ([float]([math]::Abs([math]::Sin($t * 2.5 + 1.6))))).CopyTo($pkt, $OFF_NORM_SUSP_FL + 8)
+        (f32b ([float]([math]::Abs([math]::Sin($t * 2.5 + 2.4))))).CopyTo($pkt, $OFF_NORM_SUSP_FL + 12)
+        # TireSlipRatio x4 — full ±0.8 slip range
+        (f32b ([float]([math]::Sin($t * 4.0)       * 0.8))).CopyTo($pkt, $OFF_SLIP_RATIO)
+        (f32b ([float]([math]::Sin($t * 4.0 + 1.0) * 0.8))).CopyTo($pkt, $OFF_SLIP_RATIO + 4)
+        (f32b ([float]([math]::Sin($t * 4.0 + 2.0) * 0.8))).CopyTo($pkt, $OFF_SLIP_RATIO + 8)
+        (f32b ([float]([math]::Sin($t * 4.0 + 3.0) * 0.8))).CopyTo($pkt, $OFF_SLIP_RATIO + 12)
         # Car
         (i32b 1337).CopyTo($pkt, $OFF_CAR_ORDINAL)
         (i32b 4).CopyTo($pkt,    $OFF_CAR_CLASS)
 
         # ── Dash ──
         (f32b ($speed / 3.6)).CopyTo($pkt, $OFF_SPEED_MPS)
-        # TireTemp x4 (Fahrenheit, ~212±18 F ≈ 100±10 °C)
-        (f32b ([float](212 + 18 * [math]::Sin($t)))).CopyTo($pkt,     $OFF_TIRE_TEMP_FL)
-        (f32b ([float](212 + 18 * [math]::Sin($t + 1)))).CopyTo($pkt, $OFF_TIRE_TEMP_FL + 4)
-        (f32b ([float](212 + 18 * [math]::Sin($t + 2)))).CopyTo($pkt, $OFF_TIRE_TEMP_FL + 8)
-        (f32b ([float](212 + 18 * [math]::Sin($t + 3)))).CopyTo($pkt, $OFF_TIRE_TEMP_FL + 12)
-        (f32b 0.8).CopyTo($pkt, $OFF_FUEL)
-        $pkt[$OFF_GEAR]     = 3
-        $pkt[$OFF_ACCEL_BTN]= $accel
-        $pkt[$OFF_BRAKE_BTN]= $brake
-        $pkt[$OFF_STEER]    = $steer
+        (f32b $powerW).CopyTo($pkt,   $OFF_POWER)
+        (f32b $torqueNm).CopyTo($pkt, $OFF_TORQUE)
+        # TireTemp x4 — 160–320°F (71–160°C), each wheel independently overheating
+        (f32b ([float](240 + 80 * [math]::Sin($t * 0.9)))).CopyTo($pkt,        $OFF_TIRE_TEMP_FL)
+        (f32b ([float](240 + 80 * [math]::Sin($t * 0.9 + 1.0)))).CopyTo($pkt, $OFF_TIRE_TEMP_FL + 4)
+        (f32b ([float](240 + 80 * [math]::Sin($t * 0.9 + 2.0)))).CopyTo($pkt, $OFF_TIRE_TEMP_FL + 8)
+        (f32b ([float](240 + 80 * [math]::Sin($t * 0.9 + 3.0)))).CopyTo($pkt, $OFF_TIRE_TEMP_FL + 12)
+        # Fuel drains slowly 1.0 → 0.0 over the test run
+        (f32b ([float]([math]::Max(0, 1.0 - $t / 200.0)))).CopyTo($pkt, $OFF_FUEL)
+        # Gear cycles 1–9 with RPM
+        $pkt[$OFF_GEAR]      = [byte]([math]::Max(1, [math]::Min(9, [int]($rpmFrac * 9) + 1)))
+        $pkt[$OFF_ACCEL_BTN] = $accel
+        $pkt[$OFF_BRAKE_BTN] = $brake
+        $pkt[$OFF_STEER]     = $steer
 
         $udp.Send($pkt, 324) | Out-Null
 
@@ -211,13 +222,25 @@ $iowKB   = [math]::Round($totalIOW / 1KB, 2)
 $iorRate = if ($duration -gt 0) { [math]::Round($iorKB / $duration, 2) } else { 0 }
 $iowRate = if ($duration -gt 0) { [math]::Round($iowKB / $duration, 2) } else { 0 }
 
-$sep = "═" * 74
-""
-$sep
-"SUMMARY   $($arr.Count) samples  duration=$($duration.ToString('F3'))s"
-$sep
-"CPU        min={0}%     avg={1}%     p95={2}%     max={3}%" -f $cpuMin, $cpuAvg, $cpuP95, $cpuMax
-"Memory     peak working set={0} MB         peak private={1} MB" -f $peakWS, $peakPriv
-"IO Read    total={0} KB        avg rate={1} KB/s" -f $iorKB, $iorRate
-"IO Write   total={0} KB        avg rate={1} KB/s" -f $iowKB, $iowRate
-$sep
+# Compute simulated HP/Nm peaks from the sender formula (rpm range 800–8000, maxRpm=8000)
+$simPeakNm = 0.0; $simPeakHP = 0.0; $simPeakRpmForNm = 0; $simPeakRpmForHP = 0
+for ($r = 800; $r -le 8000; $r += 50) {
+    $nm = 150 + 550 * [math]::Sin(($r / 8000.0) * [math]::PI)
+    $hp = $nm * $r * [math]::PI / 30 / 745.7
+    if ($nm -gt $simPeakNm) { $simPeakNm = $nm; $simPeakRpmForNm = $r }
+    if ($hp -gt $simPeakHP) { $simPeakHP = $hp; $simPeakRpmForHP = $r }
+}
+$simPeakNm = [math]::Round($simPeakNm, 0)
+$simPeakHP = [math]::Round($simPeakHP, 0)
+
+$sep = "=" * 74
+Write-Host ""
+Write-Host $sep
+Write-Host ("SUMMARY   {0} samples  duration={1}s  [60PPS sinusoidal]" -f $arr.Count, $duration.ToString('F3'))
+Write-Host $sep
+Write-Host ("CPU        min={0}%     avg={1}%     p95={2}%     max={3}%" -f $cpuMin, $cpuAvg, $cpuP95, $cpuMax)
+Write-Host ("Memory     peak working set={0} MB         peak private={1} MB" -f $peakWS, $peakPriv)
+Write-Host ("IO Read    total={0} KB        avg rate={1} KB/s" -f $iorKB, $iorRate)
+Write-Host ("IO Write   total={0} KB        avg rate={1} KB/s" -f $iowKB, $iowRate)
+Write-Host ("Simulated  rpm=800-8000   peak hp={0} HP @ {1} rpm  peak torque={2} Nm @ {3} rpm" -f $simPeakHP, $simPeakRpmForHP, $simPeakNm, $simPeakRpmForNm)
+Write-Host $sep

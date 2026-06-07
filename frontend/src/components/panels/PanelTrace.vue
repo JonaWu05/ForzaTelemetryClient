@@ -1,9 +1,9 @@
 // 煞車痕跡面板：速度 + 油門 + 煞車三線疊圖，用於分析進出彎技術
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
+import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -11,22 +11,32 @@ const speedKph = computed(() => props.telemetry.SpeedMps * 3.6)
 const throttle = computed(() => Math.min(Math.round(props.telemetry.Accel / 255 * 100), 100))
 const brake    = computed(() => Math.min(Math.round(props.telemetry.Brake / 255 * 100), 100))
 
-const CW = 200, CH = 60
-const STEP_W = CW / (CHART_LEN - 1)
-const xStrs = makeXStrings(CW)
-
 const spdBuf = createBuf(), thrBuf = createBuf(), brkBuf = createBuf()
 let head = 0
 const spdMax = ref(1)
 
-const mapY100 = (v: number) => (CH - (v / 100) * (CH - 2)).toFixed(1)
+const showSpd = ref(true), showThr = ref(true), showBrk = ref(true)
+const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-const spdPoints = shallowRef('')
-const thrPoints = shallowRef('')
-const brkPoints = shallowRef('')
+const series: CanvasSeries[] = [
+  {
+    buf: brkBuf, head: () => head, color: '#ff4757', lineWidth: 1, opacity: 0.9,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+    enabled: () => showBrk.value,
+  },
+  {
+    buf: thrBuf, head: () => head, color: '#2ed573', lineWidth: 1, opacity: 0.9,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+    enabled: () => showThr.value,
+  },
+  {
+    buf: spdBuf, head: () => head, color: '#60a5fa', lineWidth: 1.2,
+    mapY: (v, ch) => ch - (v / spdMax.value) * (ch - 2),
+    enabled: () => showSpd.value,
+  },
+]
 
-const chartGroup = ref<SVGGElement | null>(null)
-const { tryPush } = useSvgAnim(chartGroup, STEP_W)
+const { tryPush } = useCanvasChart(canvasEl, series)
 
 watch(() => props.telemetry.TimestampMS, () => {
   const now = performance.now()
@@ -38,14 +48,7 @@ watch(() => props.telemetry.TimestampMS, () => {
   thrBuf[head] = throttle.value
   brkBuf[head] = brake.value
   if (spd > spdMax.value) spdMax.value = spd
-
-  const sm = spdMax.value
-  spdPoints.value = buildPoints(spdBuf, head, xStrs, v => (CH - (v / sm) * (CH - 2)).toFixed(1))
-  thrPoints.value = buildPoints(thrBuf, head, xStrs, mapY100)
-  brkPoints.value = buildPoints(brkBuf, head, xStrs, mapY100)
 })
-
-const showSpd = ref(true), showThr = ref(true), showBrk = ref(true)
 </script>
 
 <template>
@@ -74,21 +77,7 @@ const showSpd = ref(true), showThr = ref(true), showBrk = ref(true)
     </div>
 
     <div class="chart-wrap">
-      <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-        <defs>
-          <clipPath id="trc-clip">
-            <rect :x="0" :y="0" :width="CW" :height="CH" />
-          </clipPath>
-        </defs>
-        <line v-for="yf in [0.25, 0.5, 0.75]" :key="yf"
-          x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-          stroke="#0d1a26" stroke-width="0.5"/>
-        <g ref="chartGroup" clip-path="url(#trc-clip)">
-          <polyline v-if="showBrk" :points="brkPoints" fill="none" stroke="#ff4757" stroke-width="1" opacity="0.9"/>
-          <polyline v-if="showThr" :points="thrPoints" fill="none" stroke="#2ed573" stroke-width="1" opacity="0.9"/>
-          <polyline v-if="showSpd" :points="spdPoints" fill="none" stroke="#60a5fa" stroke-width="1.2"/>
-        </g>
-      </svg>
+      <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
     </div>
   </div>
 </template>

@@ -3,6 +3,8 @@
 
 <script lang="ts" setup>
 import type { Telemetry } from '../../types/telemetry'
+import { tempCol } from '../../composables/useAdi'
+
 const props = defineProps<{ telemetry: Telemetry }>()
 
 const wheels = [
@@ -13,13 +15,6 @@ const wheels = [
 ] as const
 
 function fToC(f: number): number { return (f - 32) * 5 / 9 }
-
-function tempCol(temp: number): string {
-  if (temp > 120) return '#ff4757'
-  if (temp > 90)  return '#ffa502'
-  if (temp > 50)  return '#2ed573'
-  return '#74b9ff'
-}
 
 function suspPctText(val: number): string {
   return `${Math.min(Math.round(val * 100), 100)}%`

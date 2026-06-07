@@ -45,18 +45,18 @@ type ForzaTelemetry struct {
 	WheelRotationSpeedFR float32 `json:"WheelRotationSpeedFR"`
 	WheelRotationSpeedRL float32 `json:"WheelRotationSpeedRL"`
 	WheelRotationSpeedRR float32 `json:"WheelRotationSpeedRR"`
-	WheelOnRumbleStripFL float32 `json:"WheelOnRumbleStripFL"`
-	WheelOnRumbleStripFR float32 `json:"WheelOnRumbleStripFR"`
-	WheelOnRumbleStripRL float32 `json:"WheelOnRumbleStripRL"`
-	WheelOnRumbleStripRR float32 `json:"WheelOnRumbleStripRR"`
-	WheelInPuddleDepthFL float32 `json:"WheelInPuddleDepthFL"`
-	WheelInPuddleDepthFR float32 `json:"WheelInPuddleDepthFR"`
-	WheelInPuddleDepthRL float32 `json:"WheelInPuddleDepthRL"`
-	WheelInPuddleDepthRR float32 `json:"WheelInPuddleDepthRR"`
-	SurfaceRumbleFL      float32 `json:"SurfaceRumbleFL"`
-	SurfaceRumbleFR      float32 `json:"SurfaceRumbleFR"`
-	SurfaceRumbleRL      float32 `json:"SurfaceRumbleRL"`
-	SurfaceRumbleRR      float32 `json:"SurfaceRumbleRR"`
+	WheelOnRumbleStripFL float32 `json:"-"`
+	WheelOnRumbleStripFR float32 `json:"-"`
+	WheelOnRumbleStripRL float32 `json:"-"`
+	WheelOnRumbleStripRR float32 `json:"-"`
+	WheelInPuddleDepthFL float32 `json:"-"`
+	WheelInPuddleDepthFR float32 `json:"-"`
+	WheelInPuddleDepthRL float32 `json:"-"`
+	WheelInPuddleDepthRR float32 `json:"-"`
+	SurfaceRumbleFL      float32 `json:"-"`
+	SurfaceRumbleFR      float32 `json:"-"`
+	SurfaceRumbleRL      float32 `json:"-"`
+	SurfaceRumbleRR      float32 `json:"-"`
 	TireSlipAngleFL      float32 `json:"TireSlipAngleFL"`
 	TireSlipAngleFR      float32 `json:"TireSlipAngleFR"`
 	TireSlipAngleRL      float32 `json:"TireSlipAngleRL"`
@@ -76,9 +76,9 @@ type ForzaTelemetry struct {
 	NumCylinders         int32   `json:"NumCylinders"`
 
 	// ── FH6 專屬區段 (Bytes 232–243) ──────────────────────────────────────
-	CarGroup         uint32  `json:"CarGroup"`
-	SmashableVelDiff float32 `json:"SmashableVelDiff"`
-	SmashableMass    float32 `json:"SmashableMass"`
+	CarGroup         uint32  `json:"-"`
+	SmashableVelDiff float32 `json:"-"`
+	SmashableMass    float32 `json:"-"`
 
 	// ── Dash 區段 (Bytes 244–322) ──────────────────────────────────────────
 	PositionX                   float32 `json:"PositionX"`
@@ -106,8 +106,8 @@ type ForzaTelemetry struct {
 	HandBrake                   uint8   `json:"HandBrake"`
 	Gear                        uint8   `json:"Gear"`
 	Steer                       int8    `json:"Steer"`
-	NormalizedDrivingLine       int8    `json:"NormalizedDrivingLine"`
-	NormalizedAIBrakeDifference int8    `json:"NormalizedAIBrakeDifference"`
+	NormalizedDrivingLine       int8    `json:"-"`
+	NormalizedAIBrakeDifference int8    `json:"-"`
 
 	// Byte 323: 尾端 Padding
 	_ byte

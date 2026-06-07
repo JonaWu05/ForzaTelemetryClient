@@ -1,9 +1,9 @@
 //輸入面板，顯示油門、煞車、離合器和轉向的百分比
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
+import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -15,21 +15,28 @@ const steerRightWidth = computed(() => props.telemetry.Steer > 0 ?  props.teleme
 const steerLeftWidth  = computed(() => props.telemetry.Steer < 0 ? -props.telemetry.Steer / 127 * 50 : 0)
 const steerPctText    = computed(() => Math.round(props.telemetry.Steer / 127 * 100))
 
-const CW = 200, CH = 50
-const STEP_W = CW / (CHART_LEN - 1)
-const xStrs = makeXStrings(CW)
-
 const thrBuf = createBuf(), brkBuf = createBuf(), cltBuf = createBuf()
 let head = 0
 
-const mapY = (v: number) => (CH - (v / 100) * (CH - 2)).toFixed(1)
+const showChart = ref(true)
+const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-const thrPoints = shallowRef(buildPoints(thrBuf, head, xStrs, mapY))
-const brkPoints = shallowRef(buildPoints(brkBuf, head, xStrs, mapY))
-const cltPoints = shallowRef(buildPoints(cltBuf, head, xStrs, mapY))
+const series: CanvasSeries[] = [
+  {
+    buf: cltBuf, head: () => head, color: '#ffa502', lineWidth: 0.8, opacity: 0.8,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+  },
+  {
+    buf: brkBuf, head: () => head, color: '#ff4757', lineWidth: 1, opacity: 0.9,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+  },
+  {
+    buf: thrBuf, head: () => head, color: '#2ed573', lineWidth: 1,
+    mapY: (v, ch) => ch - (v / 100) * (ch - 2),
+  },
+]
 
-const chartGroup = ref<SVGGElement | null>(null)
-const { tryPush } = useSvgAnim(chartGroup, STEP_W)
+const { tryPush } = useCanvasChart(canvasEl, series)
 
 watch(() => props.telemetry.TimestampMS, () => {
   const now = performance.now()
@@ -38,12 +45,7 @@ watch(() => props.telemetry.TimestampMS, () => {
   thrBuf[head] = accelPct.value
   brkBuf[head] = brakePct.value
   cltBuf[head] = clutchPct.value
-  thrPoints.value = buildPoints(thrBuf, head, xStrs, mapY)
-  brkPoints.value = buildPoints(brkBuf, head, xStrs, mapY)
-  cltPoints.value = buildPoints(cltBuf, head, xStrs, mapY)
 })
-
-const showChart = ref(true)
 </script>
 
 <template>
@@ -91,23 +93,7 @@ const showChart = ref(true)
           <button class="chart-toggle-btn" @click="showChart = !showChart">{{ showChart ? '▲' : '▼' }}</button>
         </div>
         <div v-if="showChart" class="chart-wrap">
-          <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-            <defs>
-              <clipPath id="inp-clip">
-                <rect :x="0" :y="0" :width="CW" :height="CH" />
-              </clipPath>
-            </defs>
-            <!-- grid lines 靜態，不隨動畫偏移 -->
-            <line v-for="yf in [0.25, 0.5, 0.75]" :key="yf"
-              x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-              stroke="#0d1a26" stroke-width="0.5"/>
-            <!-- 動畫 group，clip 限制在 viewBox 內 -->
-            <g ref="chartGroup" clip-path="url(#inp-clip)">
-              <polyline :points="cltPoints" fill="none" stroke="#ffa502" stroke-width="0.8" opacity="0.8"/>
-              <polyline :points="brkPoints" fill="none" stroke="#ff4757" stroke-width="1" opacity="0.9"/>
-              <polyline :points="thrPoints" fill="none" stroke="#2ed573" stroke-width="1"/>
-            </g>
-          </svg>
+          <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
         </div>
       </div>
     </div>

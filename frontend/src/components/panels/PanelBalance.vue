@@ -4,9 +4,9 @@
 // 負值 = 後輪滑多 → 轉向過度 (OVERSTEER)
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
+import { createBuf, BUF_LEN, useCanvasChart } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -47,19 +47,26 @@ const needleTip = computed((): [number, number] => {
   return [CX + R_NEEDLE * Math.cos(rad), CY + R_NEEDLE * Math.sin(rad)]
 })
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CW = 200, CH = 50
-const STEP_W = CW / (CHART_LEN - 1)
-const xStrs = makeXStrings(CW)
-
+// ── Canvas history chart ─────────────────────────────────────────────────
 const balBuf = createBuf()
 let head = 0
 
-const mapBalY = (v: number) => Math.max(2, Math.min(CH - 2, CH / 2 - (v / SCALE) * (CH / 2 - 4))).toFixed(1)
-const balPoints = shallowRef(buildPoints(balBuf, head, xStrs, mapBalY))
+const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-const chartGroup = ref<SVGGElement | null>(null)
-const { tryPush } = useSvgAnim(chartGroup, STEP_W)
+const series = [
+  {
+    buf: balBuf, head: () => head, color: '#00dfa8', lineWidth: 1.5,
+    mapY: (v: number, ch: number) => Math.max(2, Math.min(ch - 2, ch / 2 - (v / SCALE) * (ch / 2 - 4))),
+  },
+]
+
+const { tryPush } = useCanvasChart(canvasEl, series, {
+  gridLines: [
+    { yFraction: 0.25 },
+    { yFraction: 0.5, color: '#1a2535', lineWidth: 1 },
+    { yFraction: 0.75 },
+  ],
+})
 
 watch(balance, (b) => {
   if (-b > peakOver.value)  peakOver.value  = -b
@@ -68,7 +75,6 @@ watch(balance, (b) => {
   if (!tryPush(now)) return
   head = (head + 1) % BUF_LEN
   balBuf[head] = b
-  balPoints.value = buildPoints(balBuf, head, xStrs, mapBalY)
 })
 
 const fmt = (v: number) => v.toFixed(1)
@@ -147,21 +153,7 @@ const fmt = (v: number) => v.toFixed(1)
           <span class="over-col">▼ OVER</span>
         </div>
         <div class="hb-chart">
-          <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-            <defs>
-              <clipPath id="bal-hist-clip">
-                <rect :x="0" :y="0" :width="CW" :height="CH" />
-              </clipPath>
-            </defs>
-            <line v-for="yf in [0.25, 0.75]" :key="yf"
-              x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-              stroke="#0d1a26" stroke-width="0.5"/>
-            <line x1="0" :y1="CH * 0.5" :x2="CW" :y2="CH * 0.5"
-              stroke="#1a2535" stroke-width="1"/>
-            <g ref="chartGroup" clip-path="url(#bal-hist-clip)">
-              <polyline :points="balPoints" fill="none" stroke="#00dfa8" stroke-width="1.5"/>
-            </g>
-          </svg>
+          <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
         </div>
       </div>
 

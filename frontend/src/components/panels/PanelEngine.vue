@@ -1,9 +1,9 @@
 //引擎面板，顯示動力、扭矩、增壓和燃油狀態
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
+import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -14,19 +14,26 @@ const boostBar = computed(() => props.telemetry.Boost / 14.503)
 
 const peakHP = ref(0), peakNm = ref(0)
 
-const CW = 200, CH = 50, margin = 4
-const STEP_W = CW / (CHART_LEN - 1)
-const xStrs = makeXStrings(CW)
-
 const hpBuf = createBuf(), nmBuf = createBuf()
 let head = 0
 const hpMax = ref(1), nmMax = ref(1)
 
-const hpPoints = shallowRef('')
-const nmPoints = shallowRef('')
+const showChart = ref(true)
+const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-const chartGroup = ref<SVGGElement | null>(null)
-const { tryPush } = useSvgAnim(chartGroup, STEP_W)
+const margin = 4
+const series: CanvasSeries[] = [
+  {
+    buf: nmBuf, head: () => head, color: '#a78bfa', lineWidth: 0.8, opacity: 0.8,
+    mapY: (v, ch) => ch - (v / nmMax.value) * (ch - margin),
+  },
+  {
+    buf: hpBuf, head: () => head, color: '#00dfa8', lineWidth: 0.8,
+    mapY: (v, ch) => ch - (v / hpMax.value) * (ch - margin),
+  },
+]
+
+const { tryPush } = useCanvasChart(canvasEl, series)
 
 watch(() => props.telemetry.TimestampMS, () => {
   const hp = powerHP.value
@@ -42,13 +49,7 @@ watch(() => props.telemetry.TimestampMS, () => {
   nmBuf[head] = tq
   if (hp > hpMax.value) hpMax.value = hp
   if (tq > nmMax.value) nmMax.value = tq
-
-  const hm = hpMax.value, tm = nmMax.value
-  hpPoints.value = buildPoints(hpBuf, head, xStrs, v => (CH - (v / hm) * (CH - margin)).toFixed(1))
-  nmPoints.value = buildPoints(nmBuf, head, xStrs, v => (CH - (v / tm) * (CH - margin)).toFixed(1))
 })
-
-const showChart = ref(true)
 </script>
 
 <template>
@@ -79,20 +80,7 @@ const showChart = ref(true)
           <button class="chart-toggle-btn" @click="showChart = !showChart">{{ showChart ? '▲' : '▼' }}</button>
         </div>
         <div v-if="showChart" class="chart-wrap">
-          <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
-            <defs>
-              <clipPath id="eng-clip">
-                <rect :x="0" :y="0" :width="CW" :height="CH" />
-              </clipPath>
-            </defs>
-            <line v-for="yf in [0.25, 0.5, 0.75]" :key="yf"
-              x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
-              stroke="#0d1a26" stroke-width="0.5"/>
-            <g ref="chartGroup" clip-path="url(#eng-clip)">
-              <polyline :points="nmPoints" fill="none" stroke="#a78bfa" stroke-width="0.8" opacity="0.8"/>
-              <polyline :points="hpPoints" fill="none" stroke="#00dfa8" stroke-width="0.8"/>
-            </g>
-          </svg>
+          <canvas ref="canvasEl" style="width:100%;height:100%;display:block" />
         </div>
       </div>
 

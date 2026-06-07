@@ -34,6 +34,7 @@ const isRaceOn  = computed(() => props.telemetry.IsRaceOn === 1)
 
 const TRAIL_LEN = 40
 const trail = useRingBuffer(TRAIL_LEN, () => ({ x: 100, y: 100 }))
+const _trailParts = new Array<string>(TRAIL_LEN)
 
 let _lastTrailMs = 0
 const trailPoints = shallowRef('')
@@ -45,11 +46,10 @@ watch([dotX, dotY], ([x, y]) => {
   _lastTrailMs = now
   trail.push({ x, y })
   const ordered = trail.readOrdered()
-  const parts = new Array<string>(TRAIL_LEN)
   for (let i = 0; i < TRAIL_LEN; i++) {
-    parts[i] = `${ordered[i].x.toFixed(1)},${ordered[i].y.toFixed(1)}`
+    _trailParts[i] = `${ordered[i].x.toFixed(1)},${ordered[i].y.toFixed(1)}`
   }
-  trailPoints.value = parts.join(' ')
+  trailPoints.value = _trailParts.join(' ')
 })
 </script>
 

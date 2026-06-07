@@ -39,31 +39,15 @@ export interface Telemetry {
   WheelRotationSpeedFR: number
   WheelRotationSpeedRL: number
   WheelRotationSpeedRR: number
-  WheelOnRumbleStripFL: number
-  WheelOnRumbleStripFR: number
-  WheelOnRumbleStripRL: number
-  WheelOnRumbleStripRR: number
   SuspTravelMetersFL: number
   SuspTravelMetersFR: number
   SuspTravelMetersRL: number
   SuspTravelMetersRR: number
-  WheelInPuddleDepthFL: number
-  WheelInPuddleDepthFR: number
-  WheelInPuddleDepthRL: number
-  WheelInPuddleDepthRR: number
-  SurfaceRumbleFL: number
-  SurfaceRumbleFR: number
-  SurfaceRumbleRL: number
-  SurfaceRumbleRR: number
   CarOrdinal: number
   CarClass: number        // -1 = 未知，0–6 = D/C/B/A/S1/S2/X
   CarPerformanceIndex: number
   DrivetrainType: number  // 0 = FWD, 1 = RWD, 2 = AWD
   NumCylinders: number
-  // ── FH6 擴充欄位 ──────────────────────────────────────────────────────────
-  CarGroup: number
-  SmashableVelDiff: number
-  SmashableMass: number
   // ── Dash（儀表板資料）──────────────────────────────────────────────────────
   PositionX: number
   PositionY: number
@@ -90,8 +74,6 @@ export interface Telemetry {
   HandBrake: number
   Gear: number            // 11 = 空擋
   Steer: number           // 方向盤 -128–127
-  NormalizedDrivingLine: number
-  NormalizedAIBrakeDifference: number
   // ── 前端補充欄位 ───────────────────────────────────────────────────────────
   VehicleName: string  // 由 carOrdinals.ts 依 CarOrdinal lookup 填入
 }
