@@ -55,21 +55,21 @@ watch(() => props.telemetry.TimestampMS, () => {
       <div class="inp-row">
         <span class="inp-lbl">THR</span>
         <div class="inp-track">
-          <div class="inp-fill throttle" :style="{ width: accelPct + '%' }"></div>
+          <div class="inp-fill throttle" :style="{ transform: `scaleX(${accelPct / 100})` }"></div>
         </div>
         <span class="inp-val mono">{{ accelPct }}%</span>
       </div>
       <div class="inp-row">
         <span class="inp-lbl">BRK</span>
         <div class="inp-track">
-          <div class="inp-fill brake" :style="{ width: brakePct + '%' }"></div>
+          <div class="inp-fill brake" :style="{ transform: `scaleX(${brakePct / 100})` }"></div>
         </div>
         <span class="inp-val mono">{{ brakePct }}%</span>
       </div>
       <div class="inp-row">
         <span class="inp-lbl">CLT</span>
         <div class="inp-track">
-          <div class="inp-fill clutch" :style="{ width: clutchPct + '%' }"></div>
+          <div class="inp-fill clutch" :style="{ transform: `scaleX(${clutchPct / 100})` }"></div>
         </div>
         <span class="inp-val mono">{{ clutchPct }}%</span>
       </div>
@@ -124,8 +124,10 @@ watch(() => props.telemetry.TimestampMS, () => {
 }
 
 .inp-fill {
+  width: 100%;
   height: 100%;
   border-radius: 3px;
+  transform-origin: left center;
 }
 
 .throttle { background: #2ed573; box-shadow: 0 0 8px rgba(46, 213, 115, 0.3); }

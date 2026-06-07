@@ -52,7 +52,7 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
       </div>
       <div class="rpm-thin-track">
         <div class="rpm-thin-fill"
-          :style="{ width: (rpmFrac * 100) + '%', background: rpmColor }">
+          :style="{ transform: `scaleX(${rpmFrac})`, background: rpmColor }">
         </div>
         <div class="rpm-thin-redzone"></div>
       </div>
@@ -157,6 +157,8 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
 .rpm-thin-fill {
   position: absolute;
   left: 0; top: 0; bottom: 0;
+  width: 100%;
+  transform-origin: left center;
 }
 .rpm-thin-redzone {
   position: absolute;

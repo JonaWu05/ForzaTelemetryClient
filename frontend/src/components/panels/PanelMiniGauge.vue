@@ -202,7 +202,7 @@ const needlePoints = computed(() => {
         <div class="mg-gear mono" :style="{ color: rpmColor }">{{ gearDisplay }}</div>
       </div>
       <div class="mg-bar-track">
-        <div class="mg-bar-fill" :style="{ width: rpmPct + '%', background: rpmColor }"></div>
+        <div class="mg-bar-fill" :style="{ transform: `scaleX(${rpmPct / 100})`, background: rpmColor }"></div>
         <div class="mg-redline-mark"></div>
       </div>
       <div class="mg-rpm-row">
@@ -295,8 +295,10 @@ const needlePoints = computed(() => {
   border: 1px solid #151e29;
 }
 .mg-bar-fill {
+  width: 100%;
   height: 100%;
   border-radius: 3px;
+  transform-origin: left center;
 }
 .mg-redline-mark {
   position: absolute;

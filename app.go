@@ -200,7 +200,7 @@ func (a *App) listenForza(ctx context.Context, conn *net.UDPConn) {
 	}()
 
 	buf := make([]byte, 1024)
-	ticker := time.NewTicker(16 * time.Millisecond)
+	ticker := time.NewTicker(33 * time.Millisecond)
 	defer ticker.Stop()
 
 	var (

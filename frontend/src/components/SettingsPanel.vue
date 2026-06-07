@@ -9,7 +9,6 @@ export interface HudSettings {
   showGauge: boolean
   gaugeStyle: string
   bottomPanels: (string | null)[]
-  chartFps: number
 }
 
 const props = defineProps<{ settings: HudSettings }>()
@@ -17,7 +16,6 @@ const emit = defineEmits<{
   'update:showGauge':    [boolean]
   'update:gaugeStyle':   [string]
   'update:bottomPanels': [(string | null)[]]
-  'update:chartFps':     [number]
   'apply-udp':           [{ ip: string; port: string }]
   'open-guide':          []
 }>()
@@ -29,7 +27,6 @@ const local = reactive({
 
 const showGauge  = ref(props.settings.showGauge)
 const gaugeStyle = ref(props.settings.gaugeStyle ?? 'linear')
-const chartFps   = ref(props.settings.chartFps ?? 30)
 
 // Always store 4 slots internally; emit 2 or 4 depending on gauge state
 const allSlots = ref<(string | null)[]>(
@@ -45,7 +42,6 @@ watch(showGauge, (v) => {
 })
 
 watch(gaugeStyle, (v) => emit('update:gaugeStyle', v))
-watch(chartFps,   (v) => emit('update:chartFps', v))
 
 function updateSlot(index: number, value: string | null) {
   if (value) {
@@ -62,13 +58,6 @@ const GAUGE_STYLES = [
   { id: 'analog',   label: '指針  Analog Needle', desc: 'SVG 圓形儀表盤 + 旋轉指針' },
   { id: 'minimal',  label: '極簡  Minimal',       desc: '超大速度數字 + 底部細條' },
   { id: 'f1lights', label: '賽車燈 LED Bars',     desc: '15 顆燈從綠到紅，紅線時閃爍' },
-]
-
-const FPS_OPTIONS = [
-  { hz: 10, label: '你有毛病嗎' },
-  { hz: 20, label: '卡卡的餒'     },
-  { hz: 30, label: '預設' },
-  { hz: 60, label: '高刷新' },
 ]
 
 const PANEL_OPTIONS = [
@@ -157,30 +146,6 @@ function applyUDP() {
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <!-- Chart FPS -->
-      <section class="cfg-section">
-        <div class="section-title">圖表效能</div>
-        <div class="fps-setting">
-          <div class="fps-header">
-            <span class="field-label">歷史曲線刷新率</span>
-            <span class="fps-current dim">{{ chartFps }} Hz</span>
-          </div>
-          <div class="fps-pills">
-            <button
-              v-for="opt in FPS_OPTIONS"
-              :key="opt.hz"
-              class="fps-pill"
-              :class="{ active: chartFps === opt.hz }"
-              @click="chartFps = opt.hz"
-            >
-              {{ opt.hz }} Hz
-              <span v-if="opt.label" class="fps-tag">{{ opt.label }}</span>
-            </button>
-          </div>
-          <p class="hint dim">刷新率越高曲線越流暢，但 CPU 用量也越高</p>
         </div>
       </section>
 
@@ -402,60 +367,6 @@ function applyUDP() {
   font-size: 9px;
   font-family: 'Consolas', monospace;
   min-height: 11px;
-}
-
-/* ── Chart FPS ── */
-.fps-setting {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.fps-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.fps-current {
-  font-family: 'Consolas', monospace;
-  font-size: 12px;
-}
-
-.fps-pills {
-  display: flex;
-  gap: 8px;
-}
-
-.fps-pill {
-  flex: 1;
-  background: #070a0e;
-  border: 1px solid #1e2a35;
-  border-radius: 6px;
-  color: #5a7a90;
-  font-family: 'Consolas', monospace;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 8px 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-.fps-pill:hover { border-color: #2a3f55; color: #8aa8be; }
-.fps-pill.active {
-  background: rgba(0, 223, 168, 0.08);
-  border-color: #00dfa866;
-  color: #00dfa8;
-}
-
-.fps-tag {
-  font-size: 9px;
-  font-weight: 400;
-  opacity: 0.7;
-  letter-spacing: 0.5px;
 }
 
 /* ── UDP fields ── */

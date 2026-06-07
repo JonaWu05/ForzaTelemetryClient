@@ -5,7 +5,7 @@ import { computed, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 import { gColor } from '../../composables/useAdi'
 import { useRingBuffer } from '../../composables/useRingBuffer'
-import { chartFps } from '../../composables/useChartSettings'
+
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -42,7 +42,7 @@ const trailPoints = shallowRef('')
 watch([dotX, dotY], ([x, y]) => {
   if (document.hidden) return
   const now = performance.now()
-  if (now - _lastTrailMs < 1000 / chartFps.value) return
+  if (now - _lastTrailMs < 1000 / 30) return
   _lastTrailMs = now
   trail.push({ x, y })
   const ordered = trail.readOrdered()

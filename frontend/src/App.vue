@@ -1,7 +1,6 @@
 ﻿// 根元件：管理分頁切換（儀錶/資料/地圖/設定/說明）、UDP 遙測資料接收與 shallowReactive 狀態，以及下方 Panel 的顯示配置
 <script lang="ts" setup>
 import { shallowReactive, reactive, onMounted, ref, computed, watch, type Component } from 'vue'
-import { chartFps as globalChartFps } from './composables/useChartSettings'
 import type { Telemetry } from './types/telemetry'
 import { getVehicleName } from './data/carOrdinals'
 // import TrackMap from './components/TrackMap.vue'
@@ -73,7 +72,6 @@ const DEFAULT_SETTINGS: HudSettings = {
   showGauge: true,
   gaugeStyle: 'linear',
   bottomPanels: ['inputs', 'tire'] as (string | null)[],
-  chartFps: 30,
 }
 
 function parseSettings(s: any): HudSettings {
@@ -83,14 +81,10 @@ function parseSettings(s: any): HudSettings {
     showGauge: s.showGauge ?? s.panels?.gauge ?? true,
     gaugeStyle: s.gaugeStyle ?? DEFAULT_SETTINGS.gaugeStyle,
     bottomPanels: s.bottomPanels ?? DEFAULT_SETTINGS.bottomPanels,
-    chartFps: s.chartFps ?? DEFAULT_SETTINGS.chartFps,
   }
 }
 
 const settings = reactive<HudSettings>({ ...DEFAULT_SETTINGS })
-
-// Sync to global ref so all panels pick up the setting immediately
-watch(() => settings.chartFps, (fps) => { globalChartFps.value = fps }, { immediate: true })
 
 async function loadSettings() {
   const go = (window as any).go
@@ -144,11 +138,6 @@ function onGaugeStyle(style: string) {
 
 function onBottomPanels(panels: (string | null)[]) {
   settings.bottomPanels = panels
-  saveSettingsDebounced()
-}
-
-function onChartFps(fps: number) {
-  settings.chartFps = fps
   saveSettingsDebounced()
 }
 
@@ -231,7 +220,7 @@ onMounted(async () => {
 
       <div v-if="activeTab === 'settings'" style="height: 100%;">
         <SettingsPanel :settings="settings" @update:showGauge="onShowGauge" @update:gaugeStyle="onGaugeStyle"
-          @update:bottomPanels="onBottomPanels" @update:chartFps="onChartFps"
+          @update:bottomPanels="onBottomPanels"
           @apply-udp="onApplyUDP" @open-guide="activeTab = 'guide'" />
       </div>
 

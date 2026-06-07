@@ -1,5 +1,6 @@
 import { type Ref, onUnmounted, watch } from 'vue'
-import { chartFps } from './useChartSettings'
+
+const CHART_FPS = 30
 
 export const CHART_LEN = 120
 export const BUF_LEN = CHART_LEN + 1  // index 0 stays off-screen left during scroll
@@ -107,7 +108,7 @@ export function useCanvasChart(
 
   function tryPush(now: number): boolean {
     if (document.hidden) return false
-    if (now - _lastPushMs < 1000 / chartFps.value) return false
+    if (now - _lastPushMs < 1000 / CHART_FPS) return false
     _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
     _lastPushMs = now
     if (_rafId) cancelAnimationFrame(_rafId)

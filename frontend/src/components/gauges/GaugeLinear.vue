@@ -44,7 +44,7 @@ const rpmTicks = computed(() => {
     <div class="center-cluster">
       <div class="horizontal-rpm-block">
         <div class="rpm-bar-outer">
-          <div class="rpm-bar-fill" :style="{ width: rpmPct + '%', background: rpmColor }"></div>
+          <div class="rpm-bar-fill" :style="{ transform: `scaleX(${rpmPct / 100})`, background: rpmColor }"></div>
           <div class="redline-marker"></div>
           <div v-for="tick in rpmTicks" :key="tick.rpm"
             class="rpm-tick"
@@ -128,7 +128,9 @@ const rpmTicks = computed(() => {
   border-radius: 4px;
 }
 .rpm-bar-fill {
+  width: 100%;
   height: 100%;
+  transform-origin: left center;
 }
 .redline-marker {
   position: absolute;
