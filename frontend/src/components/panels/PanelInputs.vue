@@ -1,9 +1,9 @@
 //輸入面板，顯示油門、煞車、離合器和轉向的百分比
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -15,61 +15,33 @@ const steerRightWidth = computed(() => props.telemetry.Steer > 0 ?  props.teleme
 const steerLeftWidth  = computed(() => props.telemetry.Steer < 0 ? -props.telemetry.Steer / 127 * 50 : 0)
 const steerPctText    = computed(() => Math.round(props.telemetry.Steer / 127 * 100))
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 50
+const CW = 200, CH = 50
 const STEP_W = CW / (CHART_LEN - 1)
+const xStrs = makeXStrings(CW)
 
-// 多存一個點（index 0 在 x = -STEP_W，clip 外），translate 時填補左端空隙
-const thrArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const brkArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const cltArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
+const thrBuf = createBuf(), brkBuf = createBuf(), cltBuf = createBuf()
+let head = 0
 
-function makePoints(arr: number[], max: number, h: number): string {
-  return arr.map((v, i) => `${((i - 1) * STEP_W).toFixed(1)},${(h - (v / max) * (h - 2)).toFixed(1)}`).join(' ')
-}
+const mapY = (v: number) => (CH - (v / 100) * (CH - 2)).toFixed(1)
 
-const thrPoints = computed(() => makePoints(thrArr.value, 100, CH))
-const brkPoints = computed(() => makePoints(brkArr.value, 100, CH))
-const cltPoints = computed(() => makePoints(cltArr.value, 100, CH))
+const thrPoints = shallowRef(buildPoints(thrBuf, head, xStrs, mapY))
+const brkPoints = shallowRef(buildPoints(brkBuf, head, xStrs, mapY))
+const cltPoints = shallowRef(buildPoints(cltBuf, head, xStrs, mapY))
 
 const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
+const { tryPush } = useSvgAnim(chartGroup, STEP_W)
 
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
-
-watch(
-  () => props.telemetry.TimestampMS,
-  () => {
-    const now = performance.now()
-    if (now - _lastPushMs < 1000 / chartFps.value) return
-    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-    _lastPushMs = now
-
-    thrArr.value = [...thrArr.value.slice(1), accelPct.value]
-    brkArr.value = [...brkArr.value.slice(1), brakePct.value]
-    cltArr.value = [...cltArr.value.slice(1), clutchPct.value]
-
-    if (_rafId) cancelAnimationFrame(_rafId)
-    _animStart = now
-    _rafId = requestAnimationFrame(animFrame)
-  }
-)
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
+watch(() => props.telemetry.TimestampMS, () => {
+  const now = performance.now()
+  if (!tryPush(now)) return
+  head = (head + 1) % BUF_LEN
+  thrBuf[head] = accelPct.value
+  brkBuf[head] = brakePct.value
+  cltBuf[head] = clutchPct.value
+  thrPoints.value = buildPoints(thrBuf, head, xStrs, mapY)
+  brkPoints.value = buildPoints(brkBuf, head, xStrs, mapY)
+  cltPoints.value = buildPoints(cltBuf, head, xStrs, mapY)
+})
 
 const showChart = ref(true)
 </script>

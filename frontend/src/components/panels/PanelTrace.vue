@@ -1,9 +1,9 @@
 // 煞車痕跡面板：速度 + 油門 + 煞車三線疊圖，用於分析進出彎技術
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -11,68 +11,41 @@ const speedKph = computed(() => props.telemetry.SpeedMps * 3.6)
 const throttle = computed(() => Math.min(Math.round(props.telemetry.Accel / 255 * 100), 100))
 const brake    = computed(() => Math.min(Math.round(props.telemetry.Brake / 255 * 100), 100))
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 60
+const CW = 200, CH = 60
 const STEP_W = CW / (CHART_LEN - 1)
+const xStrs = makeXStrings(CW)
 
-const spdArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const thrArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const brkArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
+const spdBuf = createBuf(), thrBuf = createBuf(), brkBuf = createBuf()
+let head = 0
 const spdMax = ref(1)
 
-function makePoints(arr: number[], max: number, h: number): string {
-  const m = max || 1
-  return arr.map((v, i) => `${((i - 1) * STEP_W).toFixed(1)},${(h - (v / m) * (h - 2)).toFixed(1)}`).join(' ')
-}
+const mapY100 = (v: number) => (CH - (v / 100) * (CH - 2)).toFixed(1)
 
-const spdPoints = computed(() => makePoints(spdArr.value, spdMax.value, CH))
-const thrPoints = computed(() => makePoints(thrArr.value, 100, CH))
-const brkPoints = computed(() => makePoints(brkArr.value, 100, CH))
+const spdPoints = shallowRef('')
+const thrPoints = shallowRef('')
+const brkPoints = shallowRef('')
 
 const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
+const { tryPush } = useSvgAnim(chartGroup, STEP_W)
 
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
+watch(() => props.telemetry.TimestampMS, () => {
+  const now = performance.now()
+  if (!tryPush(now)) return
 
-watch(
-  () => props.telemetry.TimestampMS,
-  () => {
-    const now = performance.now()
-    if (now - _lastPushMs < 1000 / chartFps.value) return
-    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-    _lastPushMs = now
+  const spd = speedKph.value
+  head = (head + 1) % BUF_LEN
+  spdBuf[head] = spd
+  thrBuf[head] = throttle.value
+  brkBuf[head] = brake.value
+  if (spd > spdMax.value) spdMax.value = spd
 
-    const spd = speedKph.value
-    if (spd > spdMax.value) spdMax.value = spd
-    spdArr.value = [...spdArr.value.slice(1), spd]
-    thrArr.value = [...thrArr.value.slice(1), throttle.value]
-    brkArr.value = [...brkArr.value.slice(1), brake.value]
+  const sm = spdMax.value
+  spdPoints.value = buildPoints(spdBuf, head, xStrs, v => (CH - (v / sm) * (CH - 2)).toFixed(1))
+  thrPoints.value = buildPoints(thrBuf, head, xStrs, mapY100)
+  brkPoints.value = buildPoints(brkBuf, head, xStrs, mapY100)
+})
 
-    if (_rafId) cancelAnimationFrame(_rafId)
-    _animStart = now
-    _rafId = requestAnimationFrame(animFrame)
-  }
-)
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
-
-const showSpd = ref(true)
-const showThr = ref(true)
-const showBrk = ref(true)
+const showSpd = ref(true), showThr = ref(true), showBrk = ref(true)
 </script>
 
 <template>

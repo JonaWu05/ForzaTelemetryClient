@@ -1,9 +1,9 @@
 //引擎面板，顯示動力、扭矩、增壓和燃油狀態
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -12,70 +12,41 @@ const torqueNm = computed(() => props.telemetry.Torque)
 const fuelPct  = computed(() => props.telemetry.Fuel * 100)
 const boostBar = computed(() => props.telemetry.Boost / 14.503)
 
-const peakHP = ref(0)
-const peakNm = ref(0)
+const peakHP = ref(0), peakNm = ref(0)
 
-// ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 50
+const CW = 200, CH = 50, margin = 4
 const STEP_W = CW / (CHART_LEN - 1)
+const xStrs = makeXStrings(CW)
 
-const hpArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const nmArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
-const hpMax = ref(1)
-const nmMax = ref(1)
+const hpBuf = createBuf(), nmBuf = createBuf()
+let head = 0
+const hpMax = ref(1), nmMax = ref(1)
 
-function makePoints(arr: number[], max: number, h: number, margin = 4): string {
-  const m = max || 1
-  return arr.map((v, i) => `${((i - 1) * STEP_W).toFixed(1)},${(h - (v / m) * (h - margin)).toFixed(1)}`).join(' ')
-}
-
-const hpPoints = computed(() => makePoints(hpArr.value, hpMax.value, CH))
-const nmPoints = computed(() => makePoints(nmArr.value, nmMax.value, CH))
+const hpPoints = shallowRef('')
+const nmPoints = shallowRef('')
 
 const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
+const { tryPush } = useSvgAnim(chartGroup, STEP_W)
 
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
+watch(() => props.telemetry.TimestampMS, () => {
+  const hp = powerHP.value
+  const tq = torqueNm.value
+  if (hp > peakHP.value) peakHP.value = hp
+  if (tq > peakNm.value) peakNm.value = tq
 
-watch(
-  () => props.telemetry.TimestampMS,
-  () => {
-    const hp = powerHP.value
-    const nm = torqueNm.value
-    if (hp > peakHP.value) peakHP.value = hp
-    if (nm > peakNm.value) peakNm.value = nm
+  const now = performance.now()
+  if (!tryPush(now)) return
 
-    const now = performance.now()
-    if (now - _lastPushMs < 1000 / chartFps.value) return
-    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-    _lastPushMs = now
+  head = (head + 1) % BUF_LEN
+  hpBuf[head] = hp
+  nmBuf[head] = tq
+  if (hp > hpMax.value) hpMax.value = hp
+  if (tq > nmMax.value) nmMax.value = tq
 
-    if (hp > hpMax.value) hpMax.value = hp
-    if (nm > nmMax.value) nmMax.value = nm
-    hpArr.value = [...hpArr.value.slice(1), hp]
-    nmArr.value = [...nmArr.value.slice(1), nm]
-
-    if (_rafId) cancelAnimationFrame(_rafId)
-    _animStart = now
-    _rafId = requestAnimationFrame(animFrame)
-  }
-)
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
+  const hm = hpMax.value, tm = nmMax.value
+  hpPoints.value = buildPoints(hpBuf, head, xStrs, v => (CH - (v / hm) * (CH - margin)).toFixed(1))
+  nmPoints.value = buildPoints(nmBuf, head, xStrs, v => (CH - (v / tm) * (CH - margin)).toFixed(1))
+})
 
 const showChart = ref(true)
 </script>

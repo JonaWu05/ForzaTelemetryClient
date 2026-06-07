@@ -4,9 +4,9 @@
 // 負值 = 後輪滑多 → 轉向過度 (OVERSTEER)
 
 <script lang="ts" setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { chartFps } from '../../composables/useChartSettings'
+import { createBuf, makeXStrings, buildPoints, useSvgAnim, CHART_LEN, BUF_LEN } from '../../composables/useChartSvg'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -48,54 +48,28 @@ const needleTip = computed((): [number, number] => {
 })
 
 // ── SVG 線圖 ──────────────────────────────────────────────────────────────
-const CHART_LEN = 120
-const CW = 200
-const CH = 50
+const CW = 200, CH = 50
 const STEP_W = CW / (CHART_LEN - 1)
+const xStrs = makeXStrings(CW)
 
-const balArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
+const balBuf = createBuf()
+let head = 0
 
-function makePoints(arr: number[], h: number): string {
-  return arr.map((v, i) => {
-    const y = Math.max(2, Math.min(h - 2, h / 2 - (v / SCALE) * (h / 2 - 4)))
-    return `${((i - 1) * STEP_W).toFixed(1)},${y.toFixed(1)}`
-  }).join(' ')
-}
-
-const balPoints = computed(() => makePoints(balArr.value, CH))
+const mapBalY = (v: number) => Math.max(2, Math.min(CH - 2, CH / 2 - (v / SCALE) * (CH / 2 - 4))).toFixed(1)
+const balPoints = shallowRef(buildPoints(balBuf, head, xStrs, mapBalY))
 
 const chartGroup = ref<SVGGElement | null>(null)
-let _rafId = 0
-let _animStart = 0
-let _intervalMs = 33
-let _lastPushMs = 0
-
-function animFrame() {
-  const elapsed = performance.now() - _animStart
-  const t = Math.min(elapsed / _intervalMs, 1)
-  const x = STEP_W * (1 - t)
-  if (chartGroup.value) {
-    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
-    else chartGroup.value.removeAttribute('transform')
-  }
-  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
-}
+const { tryPush } = useSvgAnim(chartGroup, STEP_W)
 
 watch(balance, (b) => {
   if (-b > peakOver.value)  peakOver.value  = -b
   if ( b > peakUnder.value) peakUnder.value =  b
   const now = performance.now()
-  if (now - _lastPushMs < 1000 / chartFps.value) return
-  _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
-  _lastPushMs = now
-  balArr.value = [...balArr.value.slice(1), b]
-
-  if (_rafId) cancelAnimationFrame(_rafId)
-  _animStart = now
-  _rafId = requestAnimationFrame(animFrame)
+  if (!tryPush(now)) return
+  head = (head + 1) % BUF_LEN
+  balBuf[head] = b
+  balPoints.value = buildPoints(balBuf, head, xStrs, mapBalY)
 })
-
-onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
 
 const fmt = (v: number) => v.toFixed(1)
 </script>
