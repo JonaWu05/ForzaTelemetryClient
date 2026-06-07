@@ -1,32 +1,53 @@
 // 煞車痕跡面板：速度 + 油門 + 煞車三線疊圖，用於分析進出彎技術
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
-import { useRingBuffer } from '../../composables/useRingBuffer'
-import { useChartCanvas } from '../../composables/useChartCanvas'
 import { chartFps } from '../../composables/useChartSettings'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
-const speedKph  = computed(() => props.telemetry.SpeedMps * 3.6)
-const throttle  = computed(() => Math.min(Math.round(props.telemetry.Accel  / 255 * 100), 100))
-const brake     = computed(() => Math.min(Math.round(props.telemetry.Brake  / 255 * 100), 100))
+const speedKph = computed(() => props.telemetry.SpeedMps * 3.6)
+const throttle = computed(() => Math.min(Math.round(props.telemetry.Accel / 255 * 100), 100))
+const brake    = computed(() => Math.min(Math.round(props.telemetry.Brake / 255 * 100), 100))
 
-// ── Rolling chart ─────────────────────────────────────────────────────────
+// ── SVG 線圖 ──────────────────────────────────────────────────────────────
 const CHART_LEN = 120
 const CW = 200
 const CH = 60
 const STEP_W = CW / (CHART_LEN - 1)
 
-const spdRing = useRingBuffer(CHART_LEN, () => 0)
-const thrRing = useRingBuffer(CHART_LEN, () => 0)
-const brkRing = useRingBuffer(CHART_LEN, () => 0)
-
+const spdArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
+const thrArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
+const brkArr = ref<number[]>(Array(CHART_LEN + 1).fill(0))
 const spdMax = ref(1)
 
+function makePoints(arr: number[], max: number, h: number): string {
+  const m = max || 1
+  return arr.map((v, i) => `${((i - 1) * STEP_W).toFixed(1)},${(h - (v / m) * (h - 2)).toFixed(1)}`).join(' ')
+}
+
+const spdPoints = computed(() => makePoints(spdArr.value, spdMax.value, CH))
+const thrPoints = computed(() => makePoints(thrArr.value, 100, CH))
+const brkPoints = computed(() => makePoints(brkArr.value, 100, CH))
+
+const chartGroup = ref<SVGGElement | null>(null)
+let _rafId = 0
+let _animStart = 0
+let _intervalMs = 33
 let _lastPushMs = 0
-let _intervalMs = 1000 / 30
+
+function animFrame() {
+  const elapsed = performance.now() - _animStart
+  const t = Math.min(elapsed / _intervalMs, 1)
+  const x = STEP_W * (1 - t)
+  if (chartGroup.value) {
+    if (x > 0.01) chartGroup.value.setAttribute('transform', `translate(${x.toFixed(2)},0)`)
+    else chartGroup.value.removeAttribute('transform')
+  }
+  if (t < 1) { _rafId = requestAnimationFrame(animFrame) } else { _rafId = 0 }
+}
+
 watch(
   () => props.telemetry.TimestampMS,
   () => {
@@ -34,87 +55,24 @@ watch(
     if (now - _lastPushMs < 1000 / chartFps.value) return
     _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
     _lastPushMs = now
+
     const spd = speedKph.value
     if (spd > spdMax.value) spdMax.value = spd
-    spdRing.push(spd)
-    thrRing.push(throttle.value)
-    brkRing.push(brake.value)
+    spdArr.value = [...spdArr.value.slice(1), spd]
+    thrArr.value = [...thrArr.value.slice(1), throttle.value]
+    brkArr.value = [...brkArr.value.slice(1), brake.value]
+
+    if (_rafId) cancelAnimationFrame(_rafId)
+    _animStart = now
+    _rafId = requestAnimationFrame(animFrame)
   }
 )
 
-function getScrollOffset(): number | null {
-  if (_lastPushMs === 0) return null
-  const elapsed = performance.now() - _lastPushMs
-  if (elapsed >= _intervalMs) return null
-  return STEP_W * (1 - elapsed / _intervalMs)
-}
-
-const canvasEl = ref<HTMLCanvasElement | null>(null)
-const preX = Array.from({ length: CHART_LEN }, (_, i) => Math.round((i / (CHART_LEN - 1)) * CW))
+onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
 
 const showSpd = ref(true)
 const showThr = ref(true)
 const showBrk = ref(true)
-
-// redrawKey triggers a canvas redraw when visibility toggles change
-const redrawKey = ref(0)
-watch([showSpd, showThr, showBrk], () => { redrawKey.value++ })
-
-function drawChart(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.globalAlpha = 1
-
-  // grid
-  ctx.lineWidth = 0.5
-  ctx.strokeStyle = '#0d1a26'
-  for (const yf of [0.25, 0.5, 0.75]) {
-    ctx.beginPath(); ctx.moveTo(0, h * yf); ctx.lineTo(w, h * yf); ctx.stroke()
-  }
-
-  const wi = spdRing.writeIdx
-
-  if (showBrk.value) {
-    const brkBuf = brkRing.buffer
-    ctx.globalAlpha = 0.9
-    ctx.lineWidth = 1
-    ctx.strokeStyle = '#ff4757'
-    ctx.beginPath()
-    for (let i = 0; i < CHART_LEN; i++) {
-      const y = h - (brkBuf[(wi + i) % CHART_LEN] / 100) * (h - 2)
-      i === 0 ? ctx.moveTo(preX[i], y) : ctx.lineTo(preX[i], y)
-    }
-    ctx.stroke()
-  }
-
-  if (showThr.value) {
-    const thrBuf = thrRing.buffer
-    ctx.globalAlpha = 0.9
-    ctx.lineWidth = 1
-    ctx.strokeStyle = '#2ed573'
-    ctx.beginPath()
-    for (let i = 0; i < CHART_LEN; i++) {
-      const y = h - (thrBuf[(wi + i) % CHART_LEN] / 100) * (h - 2)
-      i === 0 ? ctx.moveTo(preX[i], y) : ctx.lineTo(preX[i], y)
-    }
-    ctx.stroke()
-  }
-
-  if (showSpd.value) {
-    const spdBuf = spdRing.buffer
-    const mxSpd = spdMax.value || 1
-    ctx.lineWidth = 1.2
-    ctx.strokeStyle = '#60a5fa'
-    ctx.beginPath()
-    for (let i = 0; i < CHART_LEN; i++) {
-      const y = h - (spdBuf[(wi + i) % CHART_LEN] / mxSpd) * (h - 2)
-      i === 0 ? ctx.moveTo(preX[i], y) : ctx.lineTo(preX[i], y)
-    }
-    ctx.stroke()
-  }
-
-  ctx.globalAlpha = 1
-}
-
-useChartCanvas(canvasEl, CW, CH, drawChart, () => spdRing.version.value + redrawKey.value, getScrollOffset)
 </script>
 
 <template>
@@ -143,7 +101,21 @@ useChartCanvas(canvasEl, CW, CH, drawChart, () => spdRing.version.value + redraw
     </div>
 
     <div class="chart-wrap">
-      <canvas ref="canvasEl" class="chart-svg" />
+      <svg :viewBox="`0 0 ${CW} ${CH}`" preserveAspectRatio="none" style="width:100%;height:100%;display:block">
+        <defs>
+          <clipPath id="trc-clip">
+            <rect :x="0" :y="0" :width="CW" :height="CH" />
+          </clipPath>
+        </defs>
+        <line v-for="yf in [0.25, 0.5, 0.75]" :key="yf"
+          x1="0" :y1="CH * yf" :x2="CW" :y2="CH * yf"
+          stroke="#0d1a26" stroke-width="0.5"/>
+        <g ref="chartGroup" clip-path="url(#trc-clip)">
+          <polyline v-if="showBrk" :points="brkPoints" fill="none" stroke="#ff4757" stroke-width="1" opacity="0.9"/>
+          <polyline v-if="showThr" :points="thrPoints" fill="none" stroke="#2ed573" stroke-width="1" opacity="0.9"/>
+          <polyline v-if="showSpd" :points="spdPoints" fill="none" stroke="#60a5fa" stroke-width="1.2"/>
+        </g>
+      </svg>
     </div>
   </div>
 </template>
@@ -213,6 +185,4 @@ useChartCanvas(canvasEl, CW, CH, drawChart, () => spdRing.version.value + redraw
   border-radius: 6px;
   overflow: hidden;
 }
-
-.chart-svg { width: 100%; height: 100%; display: block; }
 </style>
