@@ -92,4 +92,6 @@ export interface Telemetry {
   Steer: number           // 方向盤 -128–127
   NormalizedDrivingLine: number
   NormalizedAIBrakeDifference: number
+  // ── 前端補充欄位 ───────────────────────────────────────────────────────────
+  VehicleName: string  // 由 carOrdinals.ts 依 CarOrdinal lookup 填入
 }

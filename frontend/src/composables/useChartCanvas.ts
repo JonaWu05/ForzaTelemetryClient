@@ -5,7 +5,8 @@ export function useChartCanvas(
   logW: number,
   logH: number,
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-  getVersion: () => number
+  getVersion: () => number,
+  getScrollOffset?: () => number | null,
 ): void {
   let rafId = 0
   let pending = false
@@ -31,7 +32,24 @@ export function useChartCanvas(
     const ctx = canvas.getContext('2d')!
     ctx.setTransform(canvas.width / logW, 0, 0, canvas.height / logH, 0, 0)
     ctx.clearRect(0, 0, logW, logH)
-    draw(ctx, logW, logH)
+
+    if (getScrollOffset) {
+      const offset = getScrollOffset()
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, logW, logH)
+      ctx.clip()
+      if (offset !== null && offset > 0) ctx.translate(offset, 0)
+      draw(ctx, logW, logH)
+      ctx.restore()
+      // Continue animating until scroll window ends (offset returns null)
+      if (offset !== null) {
+        pending = true
+        rafId = requestAnimationFrame(performDraw)
+      }
+    } else {
+      draw(ctx, logW, logH)
+    }
   }
 
   function scheduleDraw() {
@@ -50,7 +68,6 @@ export function useChartCanvas(
   }
 
   onMounted(() => {
-    // Fire whenever ring version or canvas element changes (replaces permanent RAF loop)
     stopWatch = watchEffect(() => {
       getVersion()
       canvasEl.value

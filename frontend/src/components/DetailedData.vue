@@ -109,6 +109,7 @@ const tyres = computed(() => [
       <!-- ── Row 1: Vehicle | Engine | Inputs ── -->
       <div class="panel">
         <div class="panel-title">VEHICLE</div>
+        <div v-if="telemetry.VehicleName" class="vehicle-name-row">{{ telemetry.VehicleName }}</div>
         <div class="kv-list">
           <div class="kv-row">
             <span class="kv-lbl">Class</span>
@@ -483,6 +484,16 @@ const tyres = computed(() => [
 
 .span-2 { grid-column: span 2; }
 .span-3 { grid-column: span 3; }
+
+/* ── Vehicle Name ── */
+.vehicle-name-row {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid #1a2535;
+  margin-bottom: 2px;
+}
 
 /* ── Key-Value ── */
 .kv-list { display: flex; flex-direction: column; }

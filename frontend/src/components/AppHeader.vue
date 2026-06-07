@@ -1,4 +1,4 @@
-﻿//主選單與分頁切換
+//主選單與分頁切換
 
 <script lang="ts" setup>
 export type TabId = 'gauge' | 'data' | 'map' | 'settings' | 'guide'
@@ -6,7 +6,8 @@ export type TabId = 'gauge' | 'data' | 'map' | 'settings' | 'guide'
 defineProps<{
   activeTab: TabId
   isRaceOn: number
-  pkts: number
+  pps: number
+  vehicleName: string
 }>()
 
 const emit = defineEmits<{
@@ -28,10 +29,12 @@ const emit = defineEmits<{
       </div>
     </div>
     <div class="hdr-right">
+      <span v-if="vehicleName" class="vehicle-name">{{ vehicleName }}</span>
+      <span class="dim separator">|</span>
       <span :class="['dot', isRaceOn ? 'live' : 'idle']">●</span>
       <span class="dim">{{ isRaceOn ? 'LIVE' : 'IDLE' }}</span>
       <span class="dim separator">|</span>
-      <span class="dim mono">{{ pkts.toLocaleString() }} PACKETS</span>
+      <span class="dim mono">{{ pps }} PPS</span>
       <span class="dim separator">|</span>
       <button :class="['settings-btn', { active: activeTab === 'settings' }]"
         @click="emit('update:activeTab', activeTab === 'settings' ? 'gauge' : 'settings')" title="設定">⚙</button>
@@ -131,5 +134,16 @@ const emit = defineEmits<{
 
 .settings-btn.active {
   color: #00dfa8;
+}
+
+.vehicle-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c8dae8;
+  letter-spacing: 0.5px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

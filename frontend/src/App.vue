@@ -3,6 +3,7 @@
 import { shallowReactive, reactive, onMounted, ref, computed, watch, type Component } from 'vue'
 import { chartFps as globalChartFps } from './composables/useChartSettings'
 import type { Telemetry } from './types/telemetry'
+import { getVehicleName } from './data/carOrdinals'
 import TrackMap from './components/TrackMap.vue'
 import DetailedData from './components/DetailedData.vue'
 import AppHeader, { type TabId } from './components/AppHeader.vue'
@@ -34,7 +35,9 @@ const PANEL_COMPONENTS: Record<string, Component> = {
 }
 
 const activeTab = ref<TabId>('gauge')
-const pkts = ref(0)
+const pps = ref(0)
+let _pktsBuf = 0
+setInterval(() => { pps.value = _pktsBuf; _pktsBuf = 0 }, 1000)
 
 const t = shallowReactive<Telemetry>({
   // ── Sled ──────────────────────────────────────────────────────────────
@@ -65,6 +68,7 @@ const t = shallowReactive<Telemetry>({
   LapNumber: 0, RacePosition: 0,
   Accel: 0, Brake: 0, Clutch: 0, HandBrake: 0, Gear: 11, Steer: 0,
   NormalizedDrivingLine: 0, NormalizedAIBrakeDifference: 0,
+  VehicleName: '',
 })
 
 // ── Settings ──────────────────────────────────────────────────────────────
@@ -187,8 +191,9 @@ onMounted(async () => {
   const rt = (window as any).runtime
   if (rt) {
     rt.EventsOn('forza-data', (data: any) => {
+      data.VehicleName = getVehicleName(data.CarOrdinal)
       Object.assign(t, data)
-      pkts.value++
+      _pktsBuf++
     })
   }
 })
@@ -196,7 +201,7 @@ onMounted(async () => {
 
 <template>
   <div class="root">
-    <AppHeader v-model:activeTab="activeTab" :isRaceOn="t.IsRaceOn" :pkts="pkts" />
+    <AppHeader v-model:activeTab="activeTab" :isRaceOn="t.IsRaceOn" :pps="pps" :vehicleName="t.VehicleName" />
 
     <div class="content-area">
       <div v-if="activeTab === 'gauge'" class="tab-gauge-layout">

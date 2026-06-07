@@ -230,10 +230,11 @@ onUnmounted(() => {
     border-radius: 50%;
     left: -19px;
     top: -19px;
-    animation: leaflet-pulse 1.8s infinite ease-out;
+    animation: none;
     pointer-events: none;
     z-index: 5;
 }
+/* animation: leaflet-pulse 1.8s infinite ease-out; */
 
 .leaflet-tile {
     transition: none !important;

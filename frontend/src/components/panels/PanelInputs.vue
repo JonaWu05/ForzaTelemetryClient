@@ -21,23 +21,33 @@ const steerPctText    = computed(() => Math.round(props.telemetry.Steer / 127 * 
 const CHART_LEN = 120
 const CW = 200
 const CH = 50
+const STEP_W = CW / (CHART_LEN - 1)
 
 const thrRing = useRingBuffer(CHART_LEN, () => 0)
 const brkRing = useRingBuffer(CHART_LEN, () => 0)
 const cltRing = useRingBuffer(CHART_LEN, () => 0)
 
-let _lastPushTime = 0
+let _lastPushMs = 0
+let _intervalMs = 1000 / 30
 watch(
   () => props.telemetry.TimestampMS,
   () => {
     const now = performance.now()
-    if (now - _lastPushTime < 1000 / chartFps.value) return
-    _lastPushTime = now
+    if (now - _lastPushMs < 1000 / chartFps.value) return
+    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
+    _lastPushMs = now
     thrRing.push(accelPct.value)
     brkRing.push(brakePct.value)
     cltRing.push(clutchPct.value)
   }
 )
+
+function getScrollOffset(): number | null {
+  if (_lastPushMs === 0) return null
+  const elapsed = performance.now() - _lastPushMs
+  if (elapsed >= _intervalMs) return null
+  return STEP_W * (1 - elapsed / _intervalMs)
+}
 
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const preX = Array.from({ length: CHART_LEN }, (_, i) => Math.round((i / (CHART_LEN - 1)) * CW))
@@ -89,7 +99,7 @@ function drawChart(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.stroke()
 }
 
-useChartCanvas(canvasEl, CW, CH, drawChart, () => thrRing.version.value)
+useChartCanvas(canvasEl, CW, CH, drawChart, () => thrRing.version.value, getScrollOffset)
 
 const showChart = ref(true)
 </script>

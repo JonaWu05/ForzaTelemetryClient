@@ -56,18 +56,28 @@ const needleTip = computed((): [number, number] => {
 // Rolling history chart
 const CHART_LEN = 120
 const CW = 200, CH = 50
+const STEP_W = CW / (CHART_LEN - 1)
 
 const balRing = useRingBuffer(CHART_LEN, () => 0)
 
-let _lastPushTime = 0
+let _lastPushMs = 0
+let _intervalMs = 1000 / 30
 watch(balance, (b) => {
   if (-b > peakOver.value)  peakOver.value  = -b
   if ( b > peakUnder.value) peakUnder.value =  b
   const now = performance.now()
-  if (now - _lastPushTime < 1000 / chartFps.value) return
-  _lastPushTime = now
+  if (now - _lastPushMs < 1000 / chartFps.value) return
+  _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
+  _lastPushMs = now
   balRing.push(b)
 })
+
+function getScrollOffset(): number | null {
+  if (_lastPushMs === 0) return null
+  const elapsed = performance.now() - _lastPushMs
+  if (elapsed >= _intervalMs) return null
+  return STEP_W * (1 - elapsed / _intervalMs)
+}
 
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const preX = Array.from({ length: CHART_LEN }, (_, i) => Math.round((i / (CHART_LEN - 1)) * CW))
@@ -101,7 +111,7 @@ function drawChart(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.stroke()
 }
 
-useChartCanvas(canvasEl, CW, CH, drawChart, () => balRing.version.value)
+useChartCanvas(canvasEl, CW, CH, drawChart, () => balRing.version.value, getScrollOffset)
 
 const fmt = (v: number) => v.toFixed(1)
 </script>
