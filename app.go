@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -117,6 +121,9 @@ type App struct {
 	ctx       context.Context
 	mu        sync.Mutex
 	udpCancel context.CancelFunc
+	recMu     sync.Mutex
+	recFile   *os.File
+	recActive bool
 }
 
 func NewApp() *App {
@@ -242,9 +249,107 @@ func (a *App) listenForza(ctx context.Context, conn *net.UDPConn) {
 				hasNew = false
 				pktMu.Unlock()
 				runtime.EventsEmit(a.ctx, "forza-data", data)
+				a.recMu.Lock()
+				if a.recActive && a.recFile != nil {
+					if line, merr := json.Marshal(data); merr == nil {
+						a.recFile.Write(append(line, '\n'))
+					}
+				}
+				a.recMu.Unlock()
 			} else {
 				pktMu.Unlock()
 			}
 		}
 	}
+}
+
+func (a *App) GetDefaultRecDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "ForzaTelemetryClient", "dataRec")
+}
+
+func (a *App) OpenFolderDialog(defaultDir string) string {
+	path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:            "選擇錄製儲存資料夾",
+		DefaultDirectory: defaultDir,
+	})
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
+func (a *App) StartRecording(recDir string, carName string) error {
+	if recDir == "" {
+		recDir = a.GetDefaultRecDir()
+	}
+	if err := os.MkdirAll(recDir, 0755); err != nil {
+		return err
+	}
+	safe := regexp.MustCompile(`[^a-zA-Z0-9_\-]`).ReplaceAllString(
+		strings.ReplaceAll(strings.TrimSpace(carName), " ", "_"), "")
+	ts := time.Now().Format("20060102_150405")
+	var name string
+	if safe != "" {
+		name = ts + "_" + safe + ".json"
+	} else {
+		name = ts + ".json"
+	}
+	f, err := os.Create(filepath.Join(recDir, name))
+	if err != nil {
+		return err
+	}
+	a.recMu.Lock()
+	a.recFile = f
+	a.recActive = true
+	a.recMu.Unlock()
+	return nil
+}
+
+func (a *App) StopRecording() string {
+	a.recMu.Lock()
+	defer a.recMu.Unlock()
+	if !a.recActive || a.recFile == nil {
+		return ""
+	}
+	path := a.recFile.Name()
+	a.recFile.Close()
+	a.recFile = nil
+	a.recActive = false
+	return path
+}
+
+func (a *App) OpenRecordingDialog(defaultDir string) string {
+	if defaultDir == "" {
+		defaultDir = a.GetDefaultRecDir()
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:            "載入錄製檔案",
+		DefaultDirectory: defaultDir,
+		Filters:          []runtime.FileFilter{{DisplayName: "ForzaRec (*.json)", Pattern: "*.json"}},
+	})
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
+func (a *App) LoadRecording(path string) ([]ForzaTelemetry, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var frames []ForzaTelemetry
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		var frame ForzaTelemetry
+		if json.Unmarshal(scanner.Bytes(), &frame) == nil {
+			frames = append(frames, frame)
+		}
+	}
+	return frames, scanner.Err()
 }

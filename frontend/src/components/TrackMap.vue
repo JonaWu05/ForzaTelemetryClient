@@ -14,6 +14,7 @@ let playerMarker: L.Marker | null = null;
 let arrowEl: HTMLElement | null = null;
 let packetCounter = 0;
 const POSITION_UPDATE_INTERVAL = 15;
+const autoCenter = ref(true);
 
 // fh6-tel uses CRS with transformation (1,0,1,0) — Y is NOT inverted.
 // L.CRS.Simple default is (1,0,-1,0) which inverts Y, but standard XYZ tile
@@ -71,7 +72,7 @@ onMounted(() => {
 
     const customCarIcon = L.divIcon({
         className: 'custom-leaflet-car',
-        html: `<div class="player-pulse"></div><div id="leaflet-car-arrow" class="player-arrow">▲</div>`,
+        html: `<div class="player-pulse"></div><div class="player-arrow">▲</div>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
     });
@@ -79,11 +80,14 @@ onMounted(() => {
     // Map center at pixel (2088960, 2088960) → Leaflet [127.5, 127.5]
     playerMarker = L.marker([127.5, 127.5], { icon: customCarIcon }).addTo(map);
 
+    map.on('dragstart', () => { autoCenter.value = false; });
+
     setTimeout(() => {
         if (map) {
             map.invalidateSize();
             map.setView(gameCoordsToLatLng(props.telemetry.PositionX, props.telemetry.PositionZ), MAP_SETTINGS.defaultZoom);
-            arrowEl = document.getElementById('leaflet-car-arrow');
+            arrowEl = playerMarker?.getElement()?.querySelector('.player-arrow') ?? null;
+            updatePlayerMarker(props.telemetry.PositionX, props.telemetry.PositionZ, props.telemetry.Yaw);
         }
     }, 250);
 });
@@ -98,7 +102,6 @@ function gameCoordsToLatLng(gameX: number, gameZ: number): L.LatLng {
 function updatePlayerMarker(x: number, z: number, yaw: number) {
     if (!map || !playerMarker) return;
 
-    performance.mark('map:start')
     const newLatLng = gameCoordsToLatLng(x, z);
     playerMarker.setLatLng(newLatLng);
 
@@ -106,14 +109,13 @@ function updatePlayerMarker(x: number, z: number, yaw: number) {
         arrowEl.style.transform = `rotate(${yaw}rad)`;
     }
 
-    packetCounter++;
-    if (packetCounter >= POSITION_UPDATE_INTERVAL) {
-        packetCounter = 0;
-        performance.mark('map:panTo')
-        map.panTo(newLatLng, { animate: false });
+    if (autoCenter.value) {
+        packetCounter++;
+        if (packetCounter >= POSITION_UPDATE_INTERVAL) {
+            packetCounter = 0;
+            map.panTo(newLatLng, { animate: false });
+        }
     }
-    performance.mark('map:end')
-    performance.measure('map-update', 'map:start', 'map:end')
 }
 
 watch(
@@ -127,6 +129,7 @@ watch(
 function resetView() {
     if (!map) return;
     packetCounter = 0;
+    autoCenter.value = true;
     map.setView(gameCoordsToLatLng(props.telemetry.PositionX, props.telemetry.PositionZ), MAP_SETTINGS.defaultZoom);
 }
 
@@ -141,7 +144,12 @@ onUnmounted(() => {
         <div class="map-panel">
             <div class="panel-header">
                 <div class="panel-title">FORZA HORIZON 6 GPS</div>
-                <button class="reset-btn" @click="resetView">車輛置中</button>
+                <div class="hdr-actions">
+                    <button :class="['reset-btn', { 'auto-on': autoCenter }]" @click="autoCenter = !autoCenter">
+                        {{ autoCenter ? '⊙ 自動置中' : '⊙ 手動模式' }}
+                    </button>
+                    <button class="reset-btn" @click="resetView">⌖ 置中</button>
+                </div>
             </div>
             <div ref="mapContainer" class="map-viewport"></div>
         </div>
@@ -185,10 +193,15 @@ onUnmounted(() => {
     padding-left: 6px;
 }
 
+.hdr-actions {
+    display: flex;
+    gap: 6px;
+}
+
 .reset-btn {
     background: #141f2d;
     border: 1px solid #223145;
-    color: #00dfa8;
+    color: #4a6475;
     font-size: 11px;
     font-weight: bold;
     padding: 4px 12px;
@@ -200,8 +213,14 @@ onUnmounted(() => {
 
 .reset-btn:hover {
     background: #1a2535;
-    border-color: #00dfa8;
-    box-shadow: 0 0 8px rgba(0, 223, 168, 0.3);
+    border-color: #00dfa866;
+    color: #00dfa8;
+}
+
+.reset-btn.auto-on {
+    border-color: #00dfa844;
+    color: #00dfa8;
+    background: #00dfa80a;
 }
 
 .map-viewport {

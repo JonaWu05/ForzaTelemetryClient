@@ -5,12 +5,12 @@ import { computed, getCurrentInstance, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../types/telemetry'
 import { useAdi, suspColor, gColor, tempCol, slipCol, PITCH_LINES, BANK_TICKS } from '../composables/useAdi'
 import { useRingBuffer } from '../composables/useRingBuffer'
-
+import { getCarClassInfo } from '../utils/carClass'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
 // ── Vehicle ─────────────────────────────────────────────────────────────
-const carClass   = computed(() => ['D','C','B','A','S1','S2','X'][props.telemetry.CarClass] ?? '?')
+const classInfo  = computed(() => getCarClassInfo(props.telemetry.CarPerformanceIndex))
 const drivetrain = computed(() => ['FWD','RWD','AWD'][props.telemetry.DrivetrainType] ?? '?')
 function gearLabel(g: number): string {
   if (g === 0)  return 'R'
@@ -120,16 +120,14 @@ const tyres = computed(() => [
       <!-- ── Row 1: Vehicle | Engine | Inputs ── -->
       <div class="panel">
         <div class="panel-title">VEHICLE</div>
-        <div v-if="telemetry.VehicleName" class="vehicle-name-row">{{ telemetry.VehicleName }}</div>
+        <div v-if="telemetry.VehicleName" class="vehicle-name-row">
+          <span class="car-badge">
+            <span class="badge-class" :style="{ background: classInfo.bg, color: classInfo.fg }">{{ classInfo.label }}</span>
+            <span class="badge-pi mono">{{ telemetry.CarPerformanceIndex }}</span>
+          </span>
+          <span class="vehicle-name-text">{{ telemetry.VehicleName }}</span>
+        </div>
         <div class="kv-list">
-          <div class="kv-row">
-            <span class="kv-lbl">Class</span>
-            <span class="kv-val" style="color:#00dfa8;font-size:15px;font-weight:900;font-family:'Consolas',monospace">{{ carClass }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-lbl">PI</span>
-            <span class="kv-val mono">{{ telemetry.CarPerformanceIndex }}</span>
-          </div>
           <div class="kv-row">
             <span class="kv-lbl">Drivetrain</span>
             <span class="kv-val">{{ drivetrain }}</span>
@@ -498,12 +496,48 @@ const tyres = computed(() => [
 
 /* ── Vehicle Name ── */
 .vehicle-name-row {
-  font-size: 13px;
-  font-weight: 700;
-  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 0 8px;
   border-bottom: 1px solid #1a2535;
   margin-bottom: 2px;
+}
+
+.vehicle-name-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.car-badge {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 4px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.badge-class {
+  padding: 3px 6px;
+  font-family: 'Consolas', monospace;
+  font-weight: 900;
+  font-size: 11px;
+}
+
+.badge-pi {
+  background: #111;
+  color: #e8e8e8;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 /* ── Key-Value ── */

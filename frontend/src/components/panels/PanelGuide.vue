@@ -46,13 +46,21 @@ const emit = defineEmits<{ 'back': [] }>()
           <span class="card-name">INPUTS</span>
           <span class="card-tag">輸入監控</span>
         </div>
-        <p class="card-desc">即時顯示控制器輸入，每 16ms 更新一次。</p>
+        <p class="card-desc">即時顯示控制器輸入，30 Hz 更新。</p>
         <table class="card-table">
           <tbody>
             <tr><td><span class="c-green">THR</span></td><td>油門 0–100%</td></tr>
             <tr><td><span class="c-red">BRK</span></td><td>煞車 0–100%</td></tr>
             <tr><td><span class="c-amber">CLT</span></td><td>離合器 0–100%</td></tr>
             <tr><td><span class="c-amber">STR</span></td><td>轉向；條形以中心線為基準，正值往右、負值往左</td></tr>
+            <tr>
+              <td>折線圖</td>
+              <td>
+                <span class="c-green">綠</span>=油門 ·
+                <span class="c-red">紅</span>=煞車 ·
+                <span class="c-amber">橘</span>=離合器；近 4 秒滾動歷史，右上角 ▲/▼ 可折疊
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -106,7 +114,7 @@ const emit = defineEmits<{ 'back': [] }>()
               <td>折線圖</td>
               <td>
                 <span class="c-green">綠線</span> = 馬力 ·
-                <span class="c-purple">紫線</span> = 扭力（近 2 秒滾動，縱軸為各自峰值比例）
+                <span class="c-purple">紫線</span> = 扭力（近 4 秒滾動，縱軸為各自峰值比例），右上角 ▲/▼ 可折疊
               </td>
             </tr>
             <tr><td>BOOST</td><td>渦輪增壓（bar），上限 3.0 bar</td></tr>
@@ -164,7 +172,7 @@ const emit = defineEmits<{ 'back': [] }>()
             </tr>
             <tr><td>大數字 ±°</td><td>前後滑移角差值；越大代表失衡越嚴重</td></tr>
             <tr><td>FRONT / REAR °</td><td>各軸實際平均滑移角及本局峰值（PK）</td></tr>
-            <tr><td>底部折線圖</td><td>近 2 秒平衡歷史；中線=NEUTRAL，往上=UNDER，往下=OVER</td></tr>
+            <tr><td>底部折線圖</td><td>近 4 秒平衡歷史；中線=NEUTRAL，往上=UNDER，往下=OVER</td></tr>
           </tbody>
         </table>
       </div>
@@ -187,9 +195,10 @@ const emit = defineEmits<{ 'back': [] }>()
             <tr>
               <td>顏色</td>
               <td>
-                <span class="c-green">綠</span> &lt;1G ·
-                <span class="c-amber">橘</span> 1–1.8G ·
-                <span class="c-red">紅</span> &gt;1.8G
+                暗灰 ≤0.3G ·
+                <span class="c-green">綠</span> 0.3–0.7G ·
+                <span class="c-amber">橘</span> 0.7–1G ·
+                <span class="c-red">紅</span> &gt;1G
               </td>
             </tr>
           </tbody>
@@ -200,8 +209,8 @@ const emit = defineEmits<{ 'back': [] }>()
       <div class="guide-card">
         <div class="card-head">
           <span class="card-icon">✈</span>
-          <span class="card-name">車身動態</span>
-          <span class="card-tag">DYNAMICS</span>
+          <span class="card-name">DYNAMICS</span>
+          <span class="card-tag">車身動態</span>
         </div>
         <p class="card-desc">飛機人工地平儀（ADI）概念，顯示車身姿態與懸吊狀態。</p>
         <table class="card-table">

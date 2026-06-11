@@ -3,16 +3,18 @@
 import { shallowReactive, reactive, onMounted, ref, computed, watch, type Component } from 'vue'
 import type { Telemetry } from './types/telemetry'
 import { getVehicleName } from './data/carOrdinals'
-// import TrackMap from './components/TrackMap.vue'
+import TrackMap from './components/TrackMap.vue'
 import DetailedData from './components/DetailedData.vue'
 import AppHeader, { type TabId } from './components/AppHeader.vue'
+import ReplayBar from './components/ReplayBar.vue'
+import { useReplay } from './composables/useReplay'
 import GaugePanel from './components/gauges/GaugePanel.vue'
 import SettingsPanel, { type HudSettings } from './components/SettingsPanel.vue'
 import PanelTire from './components/panels/PanelTire.vue'
 import PanelInputs from './components/panels/PanelInputs.vue'
 import PanelEngine from './components/panels/PanelEngine.vue'
 import PanelLap from './components/panels/PanelLap.vue'
-// import PanelMap from './components/panels/PanelMap.vue'
+import PanelMap from './components/panels/PanelMap.vue'
 import PanelGForce from './components/panels/PanelGForce.vue'
 import PanelDynamics from './components/panels/PanelDynamics.vue'
 import PanelBalance from './components/panels/PanelBalance.vue'
@@ -25,7 +27,7 @@ const PANEL_COMPONENTS: Record<string, Component> = {
   inputs: PanelInputs,
   engine: PanelEngine,
   lap: PanelLap,
-  // map: PanelMap,
+  map: PanelMap,
   gforce: PanelGForce,
   dynamics: PanelDynamics,
   balance: PanelBalance,
@@ -34,6 +36,12 @@ const PANEL_COMPONENTS: Record<string, Component> = {
 }
 
 const activeTab = ref<TabId>('gauge')
+const replay = useReplay()
+const activeTelemetry = computed<Telemetry>(() =>
+  replay.mode.value === 'replay' && replay.currentFrame.value !== null
+    ? replay.currentFrame.value
+    : t
+)
 const pps = ref(0)
 let _pktsBuf = 0
 setInterval(() => { pps.value = _pktsBuf; _pktsBuf = 0 }, 1000)
@@ -72,6 +80,7 @@ const DEFAULT_SETTINGS: HudSettings = {
   showGauge: true,
   gaugeStyle: 'linear',
   bottomPanels: ['inputs', 'tire'] as (string | null)[],
+  recDir: '',
 }
 
 function parseSettings(s: any): HudSettings {
@@ -81,6 +90,7 @@ function parseSettings(s: any): HudSettings {
     showGauge: s.showGauge ?? s.panels?.gauge ?? true,
     gaugeStyle: s.gaugeStyle ?? DEFAULT_SETTINGS.gaugeStyle,
     bottomPanels: s.bottomPanels ?? DEFAULT_SETTINGS.bottomPanels,
+    recDir: s.recDir ?? DEFAULT_SETTINGS.recDir,
   }
 }
 
@@ -138,6 +148,11 @@ function onGaugeStyle(style: string) {
 
 function onBottomPanels(panels: (string | null)[]) {
   settings.bottomPanels = panels
+  saveSettingsDebounced()
+}
+
+function onRecDir(dir: string) {
+  settings.recDir = dir
   saveSettingsDebounced()
 }
 
@@ -199,28 +214,29 @@ onMounted(async () => {
 
 <template>
   <div class="root">
-    <AppHeader v-model:activeTab="activeTab" :isRaceOn="t.IsRaceOn" :pps="pps" :vehicleName="t.VehicleName" />
+    <AppHeader v-model:activeTab="activeTab" :isRaceOn="t.IsRaceOn" :pps="pps" :vehicleName="activeTelemetry.VehicleName" :carPi="activeTelemetry.CarPerformanceIndex" />
 
     <div class="content-area">
       <div v-if="activeTab === 'gauge'" class="tab-gauge-layout">
-        <GaugePanel v-if="settings.showGauge" :telemetry="t" :gauge-style="settings.gaugeStyle" />
+        <GaugePanel v-if="settings.showGauge" :telemetry="activeTelemetry" :gauge-style="settings.gaugeStyle" />
         <div v-if="activePanels.length > 0" class="gauge-sub-grid"
           :style="{ gridTemplateColumns: subGridCols, gridTemplateRows: activePanels.length > 2 ? '1fr 1fr' : '1fr' }">
-          <component v-for="panelId in activePanels" :key="panelId" :is="PANEL_COMPONENTS[panelId]" :telemetry="t" />
+          <component v-for="panelId in activePanels" :key="panelId" :is="PANEL_COMPONENTS[panelId]" :telemetry="activeTelemetry" />
         </div>
       </div>
 
       <div v-if="activeTab === 'data'" style="height: 100%;">
-        <DetailedData :telemetry="t" />
+        <DetailedData :telemetry="activeTelemetry" />
       </div>
 
-      <!-- <div v-if="activeTab === 'map'" style="height: 100%;">
-        <TrackMap :telemetry="t" />
-      </div> -->
+      <div v-if="activeTab === 'map'" style="height: 100%;">
+        <TrackMap :telemetry="activeTelemetry" />
+      </div>
 
       <div v-if="activeTab === 'settings'" style="height: 100%;">
         <SettingsPanel :settings="settings" @update:showGauge="onShowGauge" @update:gaugeStyle="onGaugeStyle"
           @update:bottomPanels="onBottomPanels"
+          @update:recDir="onRecDir"
           @apply-udp="onApplyUDP" @open-guide="activeTab = 'guide'" />
       </div>
 
@@ -228,6 +244,24 @@ onMounted(async () => {
         <PanelGuide @back="activeTab = 'settings'" />
       </div>
     </div>
+
+    <ReplayBar
+      :mode="replay.mode.value"
+      :playing="replay.playing.value"
+      :head="replay.head.value"
+      :frameCount="replay.frames.value.length"
+      :fileName="replay.fileName.value"
+      :playbackRate="replay.playbackRate.value"
+      :currentSeconds="replay.currentSeconds.value"
+      :totalSeconds="replay.totalSeconds.value"
+      :recDir="settings.recDir"
+      :carName="activeTelemetry.VehicleName"
+      @load="replay.loadFile($event)"
+      @toggle-play="replay.togglePlay()"
+      @seek="replay.seek($event)"
+      @set-rate="replay.setRate($event)"
+      @set-mode="replay.setMode($event)"
+    />
   </div>
 </template>
 

@@ -1,7 +1,7 @@
 ﻿//設定頁面，包含 UDP 連線設定、面板顯示選項等
 
 <script lang="ts" setup>
-import { reactive, ref, watch, computed } from 'vue'
+import { reactive, ref, watch, computed, onMounted } from 'vue'
 
 export interface HudSettings {
   udpIp: string
@@ -9,6 +9,7 @@ export interface HudSettings {
   showGauge: boolean
   gaugeStyle: string
   bottomPanels: (string | null)[]
+  recDir: string
 }
 
 const props = defineProps<{ settings: HudSettings }>()
@@ -16,6 +17,7 @@ const emit = defineEmits<{
   'update:showGauge':    [boolean]
   'update:gaugeStyle':   [string]
   'update:bottomPanels': [(string | null)[]]
+  'update:recDir':       [string]
   'apply-udp':           [{ ip: string; port: string }]
   'open-guide':          []
 }>()
@@ -64,14 +66,39 @@ const PANEL_OPTIONS = [
   { id: 'inputs',    label: '輸入',     sub: 'Throttle / Brake / Steer' },
   { id: 'engine',    label: '引擎',     sub: 'Power / Torque / Boost'   },
   { id: 'lap',       label: '圈速',     sub: 'Lap Times / Position'     },
-  { id: 'tire',      label: '胎壓懸吊', sub: 'Temp / Suspension'        },
-  { id: 'map',       label: '地圖',     sub: 'Track Map'                },
+  { id: 'tire',      label: '輪胎',     sub: 'Temp / Suspension'        },
+  { id: 'map',       label: '地圖',     sub: 'GPS Track Map'            },
   { id: 'gforce',    label: 'G 值',     sub: 'G-Force Meter'            },
   { id: 'dynamics',  label: '車身動態', sub: 'Attitude + Suspension'    },
   { id: 'balance',   label: '操控平衡', sub: 'Oversteer / Understeer'   },
   { id: 'minigauge', label: '小儀表',   sub: 'Mini RPM Gauge'           },
   { id: 'trace',     label: '煞車痕跡', sub: 'Speed / Throttle / Brake' },
 ]
+
+const recDir    = ref(props.settings.recDir ?? '')
+const defaultRecDir = ref('')
+
+onMounted(async () => {
+  const go = (window as any).go
+  if (go?.main?.App?.GetDefaultRecDir) {
+    defaultRecDir.value = await go.main.App.GetDefaultRecDir()
+  }
+})
+
+async function browseRecDir() {
+  const go = (window as any).go
+  if (!go?.main?.App?.OpenFolderDialog) return
+  const chosen: string = await go.main.App.OpenFolderDialog(recDir.value || defaultRecDir.value)
+  if (chosen) {
+    recDir.value = chosen
+    emit('update:recDir', chosen)
+  }
+}
+
+function resetRecDir() {
+  recDir.value = ''
+  emit('update:recDir', '')
+}
 
 function applyUDP() {
   emit('apply-udp', { ip: local.udpIp, port: local.udpPort })
@@ -145,6 +172,22 @@ function applyUDP() {
                 {{ PANEL_OPTIONS.find(p => p.id === slot)?.sub ?? '未選擇' }}
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Recording dir -->
+      <section class="cfg-section">
+        <div class="section-title">錄製設定</div>
+        <div class="section-desc dim">儲存對話框預設開啟的資料夾</div>
+        <div class="rec-dir-row">
+          <div class="rec-dir-display" :title="recDir || defaultRecDir">
+            <span class="rec-dir-path mono">{{ recDir || defaultRecDir || '載入中…' }}</span>
+            <span v-if="!recDir" class="rec-dir-badge dim">預設</span>
+          </div>
+          <div class="rec-dir-actions">
+            <button class="apply-btn" @click="browseRecDir">瀏覽…</button>
+            <button v-if="recDir" class="reset-dir-btn dim" @click="resetRecDir" title="還原預設路徑">✕</button>
           </div>
         </div>
       </section>
@@ -413,6 +456,62 @@ function applyUDP() {
 .apply-btn:hover { background: #00dfa828; border-color: #00dfa888; }
 
 .hint { font-size: 10px; line-height: 1.5; margin-top: -6px; }
+
+/* ── Recording dir ── */
+.rec-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rec-dir-display {
+  flex: 1;
+  min-width: 0;
+  background: #070a0e;
+  border: 1px solid #1e2a35;
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.rec-dir-path {
+  font-size: 11px;
+  color: #c8dae8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.rec-dir-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.rec-dir-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.reset-dir-btn {
+  background: transparent;
+  border: 1px solid #1e2a35;
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 6px 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  line-height: 1;
+}
+.reset-dir-btn:hover { border-color: #ff475744; color: #ff4757; }
 
 /* ── Guide link ── */
 .guide-link-btn {

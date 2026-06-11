@@ -1,14 +1,20 @@
 //主選單與分頁切換
 
 <script lang="ts" setup>
-export type TabId = 'gauge' | 'data' | /* 'map' | */ 'settings' | 'guide'
+import { computed } from 'vue'
+import { getCarClassInfo } from '../utils/carClass'
 
-defineProps<{
+export type TabId = 'gauge' | 'data' | 'map' | 'settings' | 'guide'
+
+const props = defineProps<{
   activeTab: TabId
   isRaceOn: number
   pps: number
   vehicleName: string
+  carPi: number
 }>()
+
+const classInfo = computed(() => getCarClassInfo(props.carPi))
 
 const emit = defineEmits<{
   (e: 'update:activeTab', val: TabId): void
@@ -25,10 +31,15 @@ const emit = defineEmits<{
       <div class="tabs">
         <button :class="{ active: activeTab === 'gauge' }" @click="emit('update:activeTab', 'gauge')">Gauge</button>
         <button :class="{ active: activeTab === 'data' }" @click="emit('update:activeTab', 'data')">Data</button>
-        <!-- <button :class="{ active: activeTab === 'map' }" @click="emit('update:activeTab', 'map')">Map</button> -->
+        <button :class="{ active: activeTab === 'map' }" @click="emit('update:activeTab', 'map')">Map</button>
       </div>
     </div>
     <div class="hdr-right">
+      <span v-if="vehicleName" class="car-badge">
+        <span class="badge-class"
+          :style="{ background: classInfo.bg, color: classInfo.fg }">{{ classInfo.label }}</span>
+        <span class="badge-pi mono">{{ carPi }}</span>
+      </span>
       <span v-if="vehicleName" class="vehicle-name">{{ vehicleName }}</span>
       <span class="dim separator">|</span>
       <span :class="['dot', isRaceOn ? 'live' : 'idle']">●</span>
@@ -141,9 +152,36 @@ const emit = defineEmits<{
   font-weight: 700;
   color: #c8dae8;
   letter-spacing: 0.5px;
-  max-width: 220px;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.car-badge {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 4px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.badge-class {
+  padding: 2px 5px;
+  font-family: 'Consolas', monospace;
+  font-weight: 900;
+  font-size: 11px;
+}
+
+.badge-pi {
+  background: #111;
+  color: #e8e8e8;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 700;
 }
 </style>

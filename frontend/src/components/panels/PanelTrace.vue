@@ -7,15 +7,17 @@ import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../com
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
-const speedKph = computed(() => props.telemetry.SpeedMps * 3.6)
-const throttle = computed(() => Math.min(Math.round(props.telemetry.Accel / 255 * 100), 100))
-const brake    = computed(() => Math.min(Math.round(props.telemetry.Brake / 255 * 100), 100))
+const speedKph   = computed(() => props.telemetry.SpeedMps * 3.6)
+const throttle   = computed(() => Math.min(Math.round(props.telemetry.Accel / 255 * 100), 100))
+const brake      = computed(() => Math.min(Math.round(props.telemetry.Brake / 255 * 100), 100))
+const horsePower = computed(() => Math.max(0, props.telemetry.Power * 0.00134102))
 
-const spdBuf = createBuf(), thrBuf = createBuf(), brkBuf = createBuf()
+const spdBuf = createBuf(), thrBuf = createBuf(), brkBuf = createBuf(), hpBuf = createBuf()
 let head = 0
 const spdMax = ref(1)
+const hpMax  = ref(1)
 
-const showSpd = ref(true), showThr = ref(true), showBrk = ref(true)
+const showSpd = ref(true), showThr = ref(true), showBrk = ref(true), showHp = ref(true)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 const series: CanvasSeries[] = [
@@ -30,6 +32,11 @@ const series: CanvasSeries[] = [
     enabled: () => showThr.value,
   },
   {
+    buf: hpBuf, head: () => head, color: '#fbbf24', lineWidth: 1, opacity: 0.85,
+    mapY: (v, ch) => ch - (v / hpMax.value) * (ch - 2),
+    enabled: () => showHp.value,
+  },
+  {
     buf: spdBuf, head: () => head, color: '#60a5fa', lineWidth: 1.2,
     mapY: (v, ch) => ch - (v / spdMax.value) * (ch - 2),
     enabled: () => showSpd.value,
@@ -42,18 +49,26 @@ watch(() => props.telemetry.TimestampMS, () => {
   const now = performance.now()
   if (!tryPush(now)) return
 
-  const spd = speedKph.value
   head = (head + 1) % BUF_LEN
-  spdBuf[head] = spd
-  thrBuf[head] = throttle.value
-  brkBuf[head] = brake.value
-  if (spd > spdMax.value) spdMax.value = spd
+
+  if (showSpd.value) {
+    const spd = speedKph.value
+    spdBuf[head] = spd
+    if (spd > spdMax.value) spdMax.value = spd
+  }
+  if (showThr.value) thrBuf[head] = throttle.value
+  if (showBrk.value) brkBuf[head] = brake.value
+  if (showHp.value) {
+    const hp = horsePower.value
+    hpBuf[head] = hp
+    if (hp > hpMax.value) hpMax.value = hp
+  }
 })
 </script>
 
 <template>
   <div class="panel flex-panel">
-    <div class="panel-title">BRAKE TRACE</div>
+    <div class="panel-title">DATA TRACE</div>
 
     <div class="stats-row">
       <div class="stat-box" :class="{ 'line-off': !showSpd }" @click="showSpd = !showSpd">
@@ -68,12 +83,17 @@ watch(() => props.telemetry.TimestampMS, () => {
         <div class="stat-lbl brk-color">BRK</div>
         <div class="stat-val mono">{{ brake }}<span class="stat-unit">%</span></div>
       </div>
+      <div class="stat-box" :class="{ 'line-off': !showHp }" @click="showHp = !showHp">
+        <div class="stat-lbl hp-color">HP</div>
+        <div class="stat-val mono">{{ horsePower.toFixed(0) }}<span class="stat-unit"> hp</span></div>
+      </div>
     </div>
 
     <div class="chart-legend">
       <span class="leg-spd" :class="{ 'line-off': !showSpd }">— SPD <span class="dim">max {{ spdMax.toFixed(0) }} km/h</span></span>
       <span class="leg-thr" :class="{ 'line-off': !showThr }">— THR</span>
       <span class="leg-brk" :class="{ 'line-off': !showBrk }">— BRK</span>
+      <span class="leg-hp"  :class="{ 'line-off': !showHp  }">— HP <span class="dim">max {{ hpMax.toFixed(0) }} hp</span></span>
     </div>
 
     <div class="chart-wrap">
@@ -131,9 +151,11 @@ watch(() => props.telemetry.TimestampMS, () => {
 }
 
 .spd-color { color: #60a5fa; }
+.hp-color  { color: #fbbf24; }
 .leg-spd { color: #60a5fa; }
 .leg-thr { color: #2ed573; }
 .leg-brk { color: #ff4757; }
+.leg-hp  { color: #fbbf24; }
 
 .line-off { opacity: 0.3; }
 .stat-box { cursor: pointer; }

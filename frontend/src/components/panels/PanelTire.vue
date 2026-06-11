@@ -45,7 +45,7 @@ function slipRatioColor(val: number): string {
 
 <template>
   <div class="panel flex-panel">
-    <div class="panel-title">Tire</div>
+    <div class="panel-title">TIRE</div>
     <div class="vertical-tire-grid">
       <div v-for="w in wheels" :key="w.id" class="tire-v-cell">
 

@@ -17,7 +17,7 @@ const bankTicks  = BANK_TICKS
 
 <template>
   <div class="panel dynamics-panel flex-panel">
-    <div class="panel-title">車身動態</div>
+    <div class="panel-title">DYNAMICS</div>
 
     <div class="dynamics-body">
 
