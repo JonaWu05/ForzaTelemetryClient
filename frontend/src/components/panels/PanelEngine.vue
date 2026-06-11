@@ -200,7 +200,7 @@ watch(() => props.telemetry.TimestampMS, () => {
 }
 
 .bar-fill { height: 100%; border-radius: 3px; }
-.boost-fill { background: #a855f7; box-shadow: 0 0 8px rgba(168, 85, 247, 0.3); }
+.boost-fill { background: #a855f7; }
 .fuel-fill  { background: linear-gradient(90deg, #ff6b35, #ffa502); }
 
 .bar-val { font-size: 11px; color: #5a7a90; width: 38px; text-align: right; }

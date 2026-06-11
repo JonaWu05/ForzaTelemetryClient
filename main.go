@@ -26,7 +26,8 @@ func main() {
 		OnStartup:        app.startup,
 		Bind:             []interface{}{app},
 		Windows: &windows.Options{
-			WebviewGpuIsDisabled: true,
+			WebviewGpuIsDisabled: app.WebviewGpuDisabled(),
+			WebviewUserDataPath:  app.webviewDataPath(),
 		},
 	})
 

@@ -130,8 +130,8 @@ watch(() => props.telemetry.TimestampMS, () => {
   transform-origin: left center;
 }
 
-.throttle { background: #2ed573; box-shadow: 0 0 8px rgba(46, 213, 115, 0.3); }
-.brake    { background: #ff4757; box-shadow: 0 0 8px rgba(255, 71, 87, 0.3); }
+.throttle { background: #2ed573; }
+.brake    { background: #ff4757; }
 .clutch   { background: #ffa502; }
 
 .inp-val { font-size: 11px; color: #5a7a90; width: 36px; text-align: right; }
@@ -155,7 +155,6 @@ watch(() => props.telemetry.TimestampMS, () => {
   left: 50%;
   height: 100%;
   background: #ffa502;
-  box-shadow: 0 0 8px rgba(255, 165, 2, 0.3);
   border-radius: 0 3px 3px 0;
   z-index: 2;
 }
@@ -166,7 +165,6 @@ watch(() => props.telemetry.TimestampMS, () => {
   right: 50%;
   height: 100%;
   background: #ffa502;
-  box-shadow: 0 0 8px rgba(255, 165, 2, 0.3);
   border-radius: 3px 0 0 3px;
   z-index: 2;
 }

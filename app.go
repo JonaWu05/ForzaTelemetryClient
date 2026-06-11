@@ -2,10 +2,10 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -123,6 +123,8 @@ type App struct {
 	udpCancel context.CancelFunc
 	recMu     sync.Mutex
 	recFile   *os.File
+	recWriter *bufio.Writer
+	recEnc    *json.Encoder
 	recActive bool
 }
 
@@ -143,12 +145,47 @@ func (a *App) settingsPath() (string, error) {
 	return filepath.Join(dir, "ForzaTelemetryClient", "settings.json"), nil
 }
 
-func (a *App) LoadSettings() string {
+// webviewDataPath returns a fixed WebView2 user-data folder. Without this, WebView2
+// defaults to %APPDATA%\<exe-name>, so every renamed build (ForzaTelemetryClient_0.1.0,
+// _fix_0.0.5, …) spawns its own cache folder. Pinning it keeps a single shared folder.
+func (a *App) webviewDataPath() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "" // empty → fall back to Wails default
+	}
+	return filepath.Join(dir, "ForzaTelemetryClient", "WebView2")
+}
+
+// readSettingsRaw reads the raw settings.json bytes. Shared by LoadSettings and
+// WebviewGpuDisabled so the path + read logic lives in one place.
+func (a *App) readSettingsRaw() ([]byte, error) {
 	path, err := a.settingsPath()
 	if err != nil {
-		return ""
+		return nil, err
 	}
-	data, err := os.ReadFile(path)
+	return os.ReadFile(path)
+}
+
+// WebviewGpuDisabled is read at startup (before the window is created) to decide
+// whether the WebView2 runs on software rendering. Defaults to true — software
+// rendering avoids competing for a GPU that the game may already have maxed out.
+// Changing the setting only takes effect after an app restart.
+func (a *App) WebviewGpuDisabled() bool {
+	data, err := a.readSettingsRaw()
+	if err != nil {
+		return true
+	}
+	var s struct {
+		DisableGpu *bool `json:"disableGpu"`
+	}
+	if json.Unmarshal(data, &s) != nil || s.DisableGpu == nil {
+		return true
+	}
+	return *s.DisableGpu
+}
+
+func (a *App) LoadSettings() string {
+	data, err := a.readSettingsRaw()
 	if err != nil {
 		return ""
 	}
@@ -198,6 +235,95 @@ func (a *App) startUDP(addr string) error {
 	return nil
 }
 
+// f32 reads a little-endian float32 at byte offset off.
+func f32(b []byte, off int) float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(b[off:]))
+}
+
+// parseForza decodes a 324-byte FH6 packet by fixed byte offsets — zero reflection,
+// zero allocation. Only fields that are forwarded to the frontend / recorded are
+// read; the `json:"-"` padding fields are intentionally skipped.
+func parseForza(b []byte) ForzaTelemetry {
+	var p ForzaTelemetry
+	// ── Sled ──
+	p.IsRaceOn = int32(binary.LittleEndian.Uint32(b[0:]))
+	p.TimestampMS = binary.LittleEndian.Uint32(b[4:])
+	p.EngineMaxRpm = f32(b, 8)
+	p.EngineIdleRpm = f32(b, 12)
+	p.CurrentEngineRpm = f32(b, 16)
+	p.AccelerationX = f32(b, 20)
+	p.AccelerationY = f32(b, 24)
+	p.AccelerationZ = f32(b, 28)
+	p.VelocityX = f32(b, 32)
+	p.VelocityY = f32(b, 36)
+	p.VelocityZ = f32(b, 40)
+	p.AngularVelocityX = f32(b, 44)
+	p.AngularVelocityY = f32(b, 48)
+	p.AngularVelocityZ = f32(b, 52)
+	p.Yaw = f32(b, 56)
+	p.Pitch = f32(b, 60)
+	p.Roll = f32(b, 64)
+	p.NormSuspTravelFL = f32(b, 68)
+	p.NormSuspTravelFR = f32(b, 72)
+	p.NormSuspTravelRL = f32(b, 76)
+	p.NormSuspTravelRR = f32(b, 80)
+	p.TireSlipRatioFL = f32(b, 84)
+	p.TireSlipRatioFR = f32(b, 88)
+	p.TireSlipRatioRL = f32(b, 92)
+	p.TireSlipRatioRR = f32(b, 96)
+	p.WheelRotationSpeedFL = f32(b, 100)
+	p.WheelRotationSpeedFR = f32(b, 104)
+	p.WheelRotationSpeedRL = f32(b, 108)
+	p.WheelRotationSpeedRR = f32(b, 112)
+	// b[116..164): WheelOnRumbleStrip / WheelInPuddleDepth / SurfaceRumble — unused
+	p.TireSlipAngleFL = f32(b, 164)
+	p.TireSlipAngleFR = f32(b, 168)
+	p.TireSlipAngleRL = f32(b, 172)
+	p.TireSlipAngleRR = f32(b, 176)
+	p.TireCombinedSlipFL = f32(b, 180)
+	p.TireCombinedSlipFR = f32(b, 184)
+	p.TireCombinedSlipRL = f32(b, 188)
+	p.TireCombinedSlipRR = f32(b, 192)
+	p.SuspTravelMetersFL = f32(b, 196)
+	p.SuspTravelMetersFR = f32(b, 200)
+	p.SuspTravelMetersRL = f32(b, 204)
+	p.SuspTravelMetersRR = f32(b, 208)
+	p.CarOrdinal = int32(binary.LittleEndian.Uint32(b[212:]))
+	p.CarClass = int32(binary.LittleEndian.Uint32(b[216:]))
+	p.CarPerformanceIndex = int32(binary.LittleEndian.Uint32(b[220:]))
+	p.DrivetrainType = int32(binary.LittleEndian.Uint32(b[224:]))
+	p.NumCylinders = int32(binary.LittleEndian.Uint32(b[228:]))
+	// b[232..244): CarGroup / SmashableVelDiff / SmashableMass — unused
+	// ── Dash ──
+	p.PositionX = f32(b, 244)
+	p.PositionY = f32(b, 248)
+	p.PositionZ = f32(b, 252)
+	p.SpeedMps = f32(b, 256)
+	p.Power = f32(b, 260)
+	p.Torque = f32(b, 264)
+	p.TireTempFL = f32(b, 268)
+	p.TireTempFR = f32(b, 272)
+	p.TireTempRL = f32(b, 276)
+	p.TireTempRR = f32(b, 280)
+	p.Boost = f32(b, 284)
+	p.Fuel = f32(b, 288)
+	p.DistanceTraveled = f32(b, 292)
+	p.BestLap = f32(b, 296)
+	p.LastLap = f32(b, 300)
+	p.CurrentLap = f32(b, 304)
+	p.CurrentRaceTime = f32(b, 308)
+	p.LapNumber = binary.LittleEndian.Uint16(b[312:])
+	p.RacePosition = b[314]
+	p.Accel = b[315]
+	p.Brake = b[316]
+	p.Clutch = b[317]
+	p.HandBrake = b[318]
+	p.Gear = b[319]
+	p.Steer = int8(b[320])
+	// b[321..324): NormalizedDrivingLine / NormalizedAIBrakeDifference / padding — unused
+	return p
+}
+
 func (a *App) listenForza(ctx context.Context, conn *net.UDPConn) {
 	defer conn.Close()
 
@@ -225,10 +351,7 @@ func (a *App) listenForza(ctx context.Context, conn *net.UDPConn) {
 			if n < 324 {
 				continue
 			}
-			var pkt ForzaTelemetry
-			if err = binary.Read(bytes.NewReader(buf[:324]), binary.LittleEndian, &pkt); err != nil {
-				continue
-			}
+			pkt := parseForza(buf[:324])
 			if pkt.IsRaceOn == 1 {
 				pktMu.Lock()
 				current = pkt
@@ -250,10 +373,10 @@ func (a *App) listenForza(ctx context.Context, conn *net.UDPConn) {
 				pktMu.Unlock()
 				runtime.EventsEmit(a.ctx, "forza-data", data)
 				a.recMu.Lock()
-				if a.recActive && a.recFile != nil {
-					if line, merr := json.Marshal(data); merr == nil {
-						a.recFile.Write(append(line, '\n'))
-					}
+				if a.recActive && a.recEnc != nil {
+					// Encode writes the JSON object followed by '\n', straight into
+					// the buffered writer — no intermediate []byte per frame.
+					_ = a.recEnc.Encode(data)
 				}
 				a.recMu.Unlock()
 			} else {
@@ -304,6 +427,8 @@ func (a *App) StartRecording(recDir string, carName string) error {
 	}
 	a.recMu.Lock()
 	a.recFile = f
+	a.recWriter = bufio.NewWriter(f)
+	a.recEnc = json.NewEncoder(a.recWriter)
 	a.recActive = true
 	a.recMu.Unlock()
 	return nil
@@ -316,6 +441,11 @@ func (a *App) StopRecording() string {
 		return ""
 	}
 	path := a.recFile.Name()
+	if a.recWriter != nil {
+		a.recWriter.Flush()
+		a.recWriter = nil
+	}
+	a.recEnc = nil
 	a.recFile.Close()
 	a.recFile = nil
 	a.recActive = false

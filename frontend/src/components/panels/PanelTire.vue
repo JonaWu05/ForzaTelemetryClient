@@ -171,7 +171,6 @@ function slipRatioColor(val: number): string {
   height: 3px;
   background: #93c5fd;
   border-radius: 2px;
-  box-shadow: 0 0 6px #60a5fa, 0 0 12px #3b82f688;
 }
 
 .spring-overlay {

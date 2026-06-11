@@ -240,7 +240,6 @@ onUnmounted(() => {
     position: absolute;
     font-size: 22px;
     color: #00dfa8;
-    text-shadow: 0 0 10px #00dfa8;
     transform-origin: center center;
     left: -11px;
     top: -15px;

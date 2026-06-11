@@ -7,7 +7,7 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "productVersion": "0.0.5",
+    "productVersion": "0.1.6",
     "name": "JonaWU"
   }
 }

@@ -10,6 +10,7 @@ export interface HudSettings {
   gaugeStyle: string
   bottomPanels: (string | null)[]
   recDir: string
+  disableGpu: boolean
 }
 
 const props = defineProps<{ settings: HudSettings }>()
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   'update:gaugeStyle':   [string]
   'update:bottomPanels': [(string | null)[]]
   'update:recDir':       [string]
+  'update:disableGpu':   [boolean]
   'apply-udp':           [{ ip: string; port: string }]
   'open-guide':          []
 }>()
@@ -29,6 +31,13 @@ const local = reactive({
 
 const showGauge  = ref(props.settings.showGauge)
 const gaugeStyle = ref(props.settings.gaugeStyle ?? 'linear')
+
+// Hardware acceleration: UI shows the positive ("GPU 硬體加速 開啟"),
+// stored as the inverse `disableGpu`. Takes effect only after an app restart.
+const hwAccel = computed({
+  get: () => !(props.settings.disableGpu ?? true),
+  set: (v) => emit('update:disableGpu', !v),
+})
 
 // Always store 4 slots internally; emit 2 or 4 depending on gauge state
 const allSlots = ref<(string | null)[]>(
@@ -134,6 +143,21 @@ function applyUDP() {
           </div>
           <span class="style-desc dim">{{ GAUGE_STYLES.find(s => s.id === gaugeStyle)?.desc }}</span>
         </div>
+      </section>
+
+      <!-- Performance -->
+      <section class="cfg-section">
+        <div class="section-title">效能</div>
+        <label class="toggle-row">
+          <div class="toggle-info">
+            <span class="toggle-label-text">GPU 硬體加速</span>
+            <span class="toggle-desc dim">{{ hwAccel ? '由 GPU 渲染介面（省 CPU，但與遊戲搶 GPU）' : '軟體渲染（不碰 GPU，改用 CPU）' }}</span>
+          </div>
+          <div class="toggle-switch" :class="{ on: hwAccel }" @click="hwAccel = !hwAccel">
+            <div class="toggle-thumb"></div>
+          </div>
+        </label>
+        <p class="hint dim">遊戲掉幀時可兩種都試：GPU 已被遊戲吃滿 → 建議「關閉」走軟體渲染；GPU 有餘裕但 CPU 吃緊 → 改「開啟」。變更後需<strong>重新啟動程式</strong>才生效。</p>
       </section>
 
       <!-- Bottom panel layout picker -->

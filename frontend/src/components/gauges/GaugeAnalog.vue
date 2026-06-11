@@ -136,8 +136,7 @@ const needleBase = computed(() => polar(START_DEG + rpmFrac.value * SWEEP + 180,
       >{{ lbl.text }}</text>
 
       <!-- Needle -->
-      <polygon :points="needlePoints" fill="url(#agl-needle)" opacity="0.95"
-        style="filter: drop-shadow(0 0 4px rgba(0,0,0,0.7))" />
+      <polygon :points="needlePoints" fill="url(#agl-needle)" opacity="0.95" />
 
       <!-- Pivot cap -->
       <circle :cx="CX" :cy="CY" r="16" fill="#070a0e" stroke="#1e2a35" stroke-width="2" />

@@ -164,7 +164,7 @@ const rpmTicks = computed(() => {
   font-weight: 600;
   padding: 0 4px;
 }
-.rpm-numeric { font-size: 26px; font-weight: 800; text-shadow: 0 0 10px rgba(0, 223, 168, 0.2); }
+.rpm-numeric { font-size: 26px; font-weight: 800; }
 .rpm-unit { font-size: 12px; font-weight: 600; opacity: 0.6; }
 
 .digital-display-box {

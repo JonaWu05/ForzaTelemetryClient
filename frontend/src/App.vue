@@ -7,6 +7,7 @@ import TrackMap from './components/TrackMap.vue'
 import DetailedData from './components/DetailedData.vue'
 import AppHeader, { type TabId } from './components/AppHeader.vue'
 import ReplayBar from './components/ReplayBar.vue'
+import PerfOverlay from './components/PerfOverlay.vue'
 import { useReplay } from './composables/useReplay'
 import GaugePanel from './components/gauges/GaugePanel.vue'
 import SettingsPanel, { type HudSettings } from './components/SettingsPanel.vue'
@@ -46,6 +47,9 @@ const pps = ref(0)
 let _pktsBuf = 0
 setInterval(() => { pps.value = _pktsBuf; _pktsBuf = 0 }, 1000)
 
+// 效能量測浮層（F8 開關）
+const showPerf = ref(false)
+
 const t = shallowReactive<Telemetry>({
   // ── Sled ──────────────────────────────────────────────────────────────
   IsRaceOn: 0, TimestampMS: 0,
@@ -81,6 +85,7 @@ const DEFAULT_SETTINGS: HudSettings = {
   gaugeStyle: 'linear',
   bottomPanels: ['inputs', 'tire'] as (string | null)[],
   recDir: '',
+  disableGpu: true,
 }
 
 function parseSettings(s: any): HudSettings {
@@ -91,6 +96,7 @@ function parseSettings(s: any): HudSettings {
     gaugeStyle: s.gaugeStyle ?? DEFAULT_SETTINGS.gaugeStyle,
     bottomPanels: s.bottomPanels ?? DEFAULT_SETTINGS.bottomPanels,
     recDir: s.recDir ?? DEFAULT_SETTINGS.recDir,
+    disableGpu: s.disableGpu ?? DEFAULT_SETTINGS.disableGpu,
   }
 }
 
@@ -156,6 +162,11 @@ function onRecDir(dir: string) {
   saveSettingsDebounced()
 }
 
+function onDisableGpu(val: boolean) {
+  settings.disableGpu = val
+  saveSettings()
+}
+
 async function onApplyUDP(cfg: { ip: string; port: string }) {
   settings.udpIp = cfg.ip
   settings.udpPort = cfg.port
@@ -177,14 +188,9 @@ const subGridCols = computed(() =>
 onMounted(async () => {
   (document.body.style as any).zoom = '100%'
 
-  if ('PerformanceObserver' in window) {
-    const obs = new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) {
-        console.warn(`[perf] long task ${e.duration.toFixed(1)}ms @ ${e.startTime.toFixed(0)}ms`, e)
-      }
-    })
-    obs.observe({ type: 'longtask', buffered: true })
-  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F8') { showPerf.value = !showPerf.value; e.preventDefault() }
+  })
 
   await loadSettings()
 
@@ -214,6 +220,7 @@ onMounted(async () => {
 
 <template>
   <div class="root">
+    <PerfOverlay v-if="showPerf" />
     <AppHeader v-model:activeTab="activeTab" :isRaceOn="t.IsRaceOn" :pps="pps" :vehicleName="activeTelemetry.VehicleName" :carPi="activeTelemetry.CarPerformanceIndex" />
 
     <div class="content-area">
@@ -237,6 +244,7 @@ onMounted(async () => {
         <SettingsPanel :settings="settings" @update:showGauge="onShowGauge" @update:gaugeStyle="onGaugeStyle"
           @update:bottomPanels="onBottomPanels"
           @update:recDir="onRecDir"
+          @update:disableGpu="onDisableGpu"
           @apply-udp="onApplyUDP" @open-guide="activeTab = 'guide'" />
       </div>
 
@@ -266,52 +274,6 @@ onMounted(async () => {
 </template>
 
 <style>
-/* ── Mini-map: 覆蓋 TrackMap 在小尺寸下多餘的 panel chrome ── */
-.mini-map-wrapper {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  margin: -14px;
-  width: calc(100% + 28px);
-}
-
-.mini-map-wrapper .track-map-container {
-  flex: 1;
-  min-height: 0;
-  height: auto;
-}
-
-.mini-map-wrapper .map-panel {
-  padding: 0;
-  border: none;
-  background: transparent;
-  border-radius: 0;
-  gap: 0;
-}
-
-.mini-map-wrapper .panel-header {
-  padding: 5px 8px;
-  margin-bottom: 0;
-}
-
-.mini-map-wrapper .panel-title {
-  display: none;
-}
-
-.mini-map-wrapper .reset-btn {
-  font-size: 10px;
-  padding: 2px 8px;
-}
-
-.mini-map-wrapper .map-viewport {
-  border-radius: 0;
-  border-left: none;
-  border-right: none;
-  border-bottom: none;
-}
-
 *,
 *::before,
 *::after {

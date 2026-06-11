@@ -1,4 +1,5 @@
 import { type Ref, onUnmounted, watch } from 'vue'
+import { registerChart, unregisterChart, kickChart, type ChartReg } from './chartDriver'
 
 const CHART_FPS = 30
 
@@ -37,9 +38,9 @@ export function useCanvasChart(
   options?: { gridLines?: CanvasGridLine[] },
 ) {
   const grid = options?.gridLines ?? STD_GRID
-  let _rafId = 0, _animStart = 0, _intervalMs = 33, _lastPushMs = 0
+  let _lastPushMs = 0
 
-  function draw(scrollX: number) {
+  function draw(scrollFrac: number) {
     const canvas = canvasRef.value
     if (!canvas) return
     const dpr = window.devicePixelRatio || 1
@@ -69,6 +70,7 @@ export function useCanvasChart(
     }
 
     const stepW = cw / (CHART_LEN - 1)
+    const scrollX = stepW * scrollFrac
     ctx.save()
     ctx.beginPath()
     ctx.rect(0, 0, cw, ch)
@@ -96,29 +98,26 @@ export function useCanvasChart(
     ctx.restore()
   }
 
-  function animFrame(ts: number) {
-    if (document.hidden) { _rafId = 0; return }
-    const canvas = canvasRef.value
-    const stepW = canvas ? canvas.clientWidth / (CHART_LEN - 1) : 0
-    const elapsed = ts - _animStart
-    const t = Math.min(elapsed / _intervalMs, 1)
-    draw(stepW * (1 - t))
-    _rafId = t < 1 ? requestAnimationFrame(animFrame) : 0
+  const reg: ChartReg = {
+    draw,
+    animStart: 0,
+    intervalMs: 33,
   }
 
   function tryPush(now: number): boolean {
     if (document.hidden) return false
     if (now - _lastPushMs < 1000 / CHART_FPS) return false
-    _intervalMs = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : _intervalMs
+    const interval = _lastPushMs > 0 ? Math.max(now - _lastPushMs, 16) : reg.intervalMs
     _lastPushMs = now
-    if (_rafId) cancelAnimationFrame(_rafId)
-    _animStart = now
-    _rafId = requestAnimationFrame(animFrame)
+    kickChart(reg, now, interval)
     return true
   }
 
-  watch(canvasRef, (canvas) => { if (canvas) draw(0) })
-  onUnmounted(() => { if (_rafId) cancelAnimationFrame(_rafId) })
+  watch(canvasRef, (canvas) => {
+    if (canvas) { registerChart(reg); draw(0) }
+    else unregisterChart(reg)
+  })
+  onUnmounted(() => unregisterChart(reg))
 
   return { tryPush }
 }

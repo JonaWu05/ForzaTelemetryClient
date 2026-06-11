@@ -61,7 +61,7 @@ function formatLap(sec: number): string {
 
 .lap-lbl  { font-size: 11px; font-weight: 800; color: #5a7a90; }
 .lap-time { font-size: 20px; font-weight: 700; color: #ffffff; }
-.current-glow { color: #00dfa8; text-shadow: 0 0 8px rgba(0, 223, 168, 0.2); }
+.current-glow { color: #00dfa8; }
 .text-purple  { color: #c084fc; }
 
 .lap-meta {
