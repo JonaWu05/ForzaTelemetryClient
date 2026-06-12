@@ -7,7 +7,12 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "productVersion": "0.1.6",
     "name": "JonaWU"
+  },
+  "info": {
+    "productName": "ForzaTelemetryClient",
+    "productVersion": "0.1.8",
+    "copyright": "© 2026 JonaWu",
+    "comments": "Forza Horizon 6 即時遙測 HUD"
   }
 }

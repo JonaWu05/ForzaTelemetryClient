@@ -98,11 +98,15 @@ const PANEL_OPTIONS = computed(() => [
 
 const recDir    = ref(props.settings.recDir ?? '')
 const defaultRecDir = ref('')
+const appVersion = ref('')
 
 onMounted(async () => {
   const go = (window as any).go
   if (go?.main?.App?.GetDefaultRecDir) {
     defaultRecDir.value = await go.main.App.GetDefaultRecDir()
+  }
+  if (go?.main?.App?.GetVersion) {
+    appVersion.value = await go.main.App.GetVersion()
   }
 })
 
@@ -269,6 +273,8 @@ function applyUDP() {
         </span>
         <span class="guide-link-arrow">→</span>
       </button>
+
+      <div v-if="appVersion" class="version-line dim mono">ForzaTelemetryClient v{{ appVersion }}</div>
 
     </div>
   </div>
@@ -613,4 +619,11 @@ function applyUDP() {
   transition: color 0.2s;
 }
 .guide-link-btn:hover .guide-link-arrow { color: var(--c-accent); }
+
+.version-line {
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  padding: 2px 0 6px;
+}
 </style>
