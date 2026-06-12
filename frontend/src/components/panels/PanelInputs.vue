@@ -1,6 +1,7 @@
 //輸入面板，顯示油門、煞車、離合器和轉向的百分比
 
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
@@ -23,15 +24,15 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 const series: CanvasSeries[] = [
   {
-    buf: cltBuf, head: () => head, color: '#ffa502', lineWidth: 0.8, opacity: 0.8,
+    buf: cltBuf, head: () => head, color: THEME.warn, lineWidth: 0.8, opacity: 0.8,
     mapY: (v, ch) => ch - (v / 100) * (ch - 2),
   },
   {
-    buf: brkBuf, head: () => head, color: '#ff4757', lineWidth: 1, opacity: 0.9,
+    buf: brkBuf, head: () => head, color: THEME.danger, lineWidth: 1, opacity: 0.9,
     mapY: (v, ch) => ch - (v / 100) * (ch - 2),
   },
   {
-    buf: thrBuf, head: () => head, color: '#2ed573', lineWidth: 1,
+    buf: thrBuf, head: () => head, color: THEME.live, lineWidth: 1,
     mapY: (v, ch) => ch - (v / 100) * (ch - 2),
   },
 ]
@@ -111,12 +112,12 @@ watch(() => props.telemetry.TimestampMS, () => {
 
 .inp-row { display: flex; align-items: center; gap: 10px; }
 
-.inp-lbl { font-size: 11px; font-weight: 800; color: #5a7a90; width: 30px; }
+.inp-lbl { font-size: 11px; font-weight: 800; color: var(--c-text-muted); width: 30px; }
 
 .inp-track {
   flex: 1;
   height: 14px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border-radius: 4px;
   overflow: hidden;
   position: relative;
@@ -130,13 +131,13 @@ watch(() => props.telemetry.TimestampMS, () => {
   transform-origin: left center;
 }
 
-.throttle { background: #2ed573; }
-.brake    { background: #ff4757; }
-.clutch   { background: #ffa502; }
+.throttle { background: var(--c-live); }
+.brake    { background: var(--c-danger); }
+.clutch   { background: var(--c-warn); }
 
-.inp-val { font-size: 11px; color: #5a7a90; width: 36px; text-align: right; }
+.inp-val { font-size: 11px; color: var(--c-text-muted); width: 36px; text-align: right; }
 
-.steer-track { background: #070a0e; position: relative; }
+.steer-track { background: var(--c-bg-deep); position: relative; }
 
 .steer-center-line {
   position: absolute;
@@ -144,7 +145,7 @@ watch(() => props.telemetry.TimestampMS, () => {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #1e2a35;
+  background: var(--c-border-light);
   z-index: 1;
   transform: translateX(-50%);
 }
@@ -154,7 +155,7 @@ watch(() => props.telemetry.TimestampMS, () => {
   top: 0;
   left: 50%;
   height: 100%;
-  background: #ffa502;
+  background: var(--c-warn);
   border-radius: 0 3px 3px 0;
   z-index: 2;
 }
@@ -164,7 +165,7 @@ watch(() => props.telemetry.TimestampMS, () => {
   top: 0;
   right: 50%;
   height: 100%;
-  background: #ffa502;
+  background: var(--c-warn);
   border-radius: 3px 0 0 3px;
   z-index: 2;
 }
@@ -194,22 +195,22 @@ watch(() => props.telemetry.TimestampMS, () => {
   font-weight: 700;
 }
 
-.leg-thr { color: #2ed573; }
-.leg-brk { color: #ff4757; }
-.leg-clt { color: #ffa502; }
+.leg-thr { color: var(--c-live); }
+.leg-brk { color: var(--c-danger); }
+.leg-clt { color: var(--c-warn); }
 
 .chart-toggle-btn {
   background: #0a1118;
   border: 1px solid #1e2d3d;
   border-radius: 4px;
-  color: #3a5268;
+  color: var(--c-faint);
   font-size: 9px;
   padding: 2px 6px;
   cursor: pointer;
   transition: all 0.15s;
   line-height: 1;
 }
-.chart-toggle-btn:hover { border-color: #2a3f55; color: #6a8a9a; }
+.chart-toggle-btn:hover { border-color: var(--c-border-strong); color: #6a8a9a; }
 
 .chart-wrap {
   flex: 1;

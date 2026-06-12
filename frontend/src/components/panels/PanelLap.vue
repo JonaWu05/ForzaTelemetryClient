@@ -51,7 +51,7 @@ function formatLap(sec: number): string {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   padding: 7px 12px;
   border-radius: 6px;
   border: 1px solid #151e29;
@@ -59,20 +59,20 @@ function formatLap(sec: number): string {
 
 .dim-row { opacity: 0.7; }
 
-.lap-lbl  { font-size: 11px; font-weight: 800; color: #5a7a90; }
-.lap-time { font-size: 20px; font-weight: 700; color: #ffffff; }
-.current-glow { color: #00dfa8; }
+.lap-lbl  { font-size: 11px; font-weight: 800; color: var(--c-text-muted); }
+.lap-time { font-size: 20px; font-weight: 700; color: var(--c-text-bright); }
+.current-glow { color: var(--c-accent); }
 .text-purple  { color: #c084fc; }
 
 .lap-meta {
   display: flex;
   justify-content: space-between;
   font-size: 11px;
-  color: #4a6475;
+  color: var(--c-dim);
   font-weight: bold;
   padding: 2px 4px 0;
 }
 
-.meta-val   { font-family: 'Consolas', monospace; color: #ffffff; font-size: 12px; }
-.meta-small { font-family: 'Consolas', monospace; color: #5a7a90; }
+.meta-val   { font-family: 'Consolas', monospace; color: var(--c-text-bright); font-size: 12px; }
+.meta-small { font-family: 'Consolas', monospace; color: var(--c-text-muted); }
 </style>

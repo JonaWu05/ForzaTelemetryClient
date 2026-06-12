@@ -1,5 +1,6 @@
 ﻿// 極簡儀錶：僅顯示車速、擋位和轉速顏色圓點，適合螢幕空間不足時使用
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 
@@ -17,9 +18,9 @@ const gearStr = computed(() => {
 
 const rpmColor = computed(() => {
   const f = rpmFrac.value
-  if (f >= 0.90) return '#ff4757'
-  if (f >= 0.75) return '#ffa502'
-  return '#00dfa8'
+  if (f >= 0.90) return THEME.danger
+  if (f >= 0.75) return THEME.warn
+  return THEME.accent
 })
 
 const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
@@ -64,8 +65,8 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
 <style scoped>
 .gauge-minimal-panel {
   flex: 1.2;
-  background: #0e1620;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-panel);
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   position: relative;
   display: flex;
@@ -90,7 +91,7 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
   justify-content: center;
   border: 2px solid;
   border-radius: 8px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   transition: color 0.1s, border-color 0.1s;
 }
 
@@ -100,13 +101,13 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
   right: 18px;
   font-size: 20px;
   font-weight: 900;
-  color: #ff4757;
+  color: var(--c-danger);
   opacity: 0.12;
   transition: opacity 0.2s;
 }
 .hb-dot.active {
   opacity: 1;
-  text-shadow: 0 0 12px rgba(255,71,87,0.8);
+  text-shadow: 0 0 12px rgba(var(--c-danger-rgb),0.8);
 }
 
 .speed-center {
@@ -117,14 +118,14 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
 .speed-num {
   font-size: 110px;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--c-text-bright);
   line-height: 1;
   letter-spacing: -2px;
 }
 .speed-unit {
   font-size: 18px;
   font-weight: 700;
-  color: #4a6475;
+  color: var(--c-dim);
   text-transform: uppercase;
   letter-spacing: 2px;
 }
@@ -151,7 +152,7 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
   position: relative;
   height: 5px;
   background: #0d1520;
-  border-top: 1px solid #1a2535;
+  border-top: 1px solid var(--c-border);
   overflow: hidden;
 }
 .rpm-thin-fill {
@@ -164,7 +165,7 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
   position: absolute;
   right: 0; top: 0; bottom: 0;
   width: 12%;
-  background: rgba(255,71,87,0.15);
-  border-left: 1px solid rgba(255,71,87,0.3);
+  background: rgba(var(--c-danger-rgb),0.15);
+  border-left: 1px solid rgba(var(--c-danger-rgb),0.3);
 }
 </style>

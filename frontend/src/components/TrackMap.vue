@@ -1,6 +1,7 @@
 ﻿// Leaflet 互動地圖，以兩點校正公式將 FH6 世界座標（PositionX/Z）轉換為瓦片地圖像素，顯示玩家即時位置與朝向箭頭
 <script lang="ts" setup>
 import { onMounted, onUnmounted, watch, ref } from 'vue';
+import { t } from '../composables/useI18n';
 import type { Telemetry } from '../types/telemetry'
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -146,9 +147,9 @@ onUnmounted(() => {
                 <div class="panel-title">FORZA HORIZON 6 GPS</div>
                 <div class="hdr-actions">
                     <button :class="['reset-btn', { 'auto-on': autoCenter }]" @click="autoCenter = !autoCenter">
-                        {{ autoCenter ? '⊙ 自動置中' : '⊙ 手動模式' }}
+                        ⊙ {{ autoCenter ? t('map.autoCenter') : t('map.manual') }}
                     </button>
-                    <button class="reset-btn" @click="resetView">⌖ 置中</button>
+                    <button class="reset-btn" @click="resetView">⌖ {{ t('map.recenter') }}</button>
                 </div>
             </div>
             <div ref="mapContainer" class="map-viewport"></div>
@@ -166,8 +167,8 @@ onUnmounted(() => {
 }
 
 .map-panel {
-    background: #0e1620;
-    border: 1px solid #1a2535;
+    background: var(--c-bg-panel);
+    border: 1px solid var(--c-border);
     border-radius: 8px;
     padding: 16px;
     width: 100%;
@@ -188,8 +189,8 @@ onUnmounted(() => {
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 2px;
-    color: #4e6b82;
-    border-left: 2px solid #00dfa8;
+    color: var(--c-title);
+    border-left: 2px solid var(--c-accent);
     padding-left: 6px;
 }
 
@@ -201,7 +202,7 @@ onUnmounted(() => {
 .reset-btn {
     background: #141f2d;
     border: 1px solid #223145;
-    color: #4a6475;
+    color: var(--c-dim);
     font-size: 11px;
     font-weight: bold;
     padding: 4px 12px;
@@ -212,21 +213,21 @@ onUnmounted(() => {
 }
 
 .reset-btn:hover {
-    background: #1a2535;
-    border-color: #00dfa866;
-    color: #00dfa8;
+    background: var(--c-border);
+    border-color: rgba(var(--c-accent-rgb), 0.4);
+    color: var(--c-accent);
 }
 
 .reset-btn.auto-on {
-    border-color: #00dfa844;
-    color: #00dfa8;
-    background: #00dfa80a;
+    border-color: rgba(var(--c-accent-rgb), 0.27);
+    color: var(--c-accent);
+    background: rgba(var(--c-accent-rgb), 0.04);
 }
 
 .map-viewport {
     flex: 1;
     background: #06090d !important;
-    border: 2px solid #1a2535;
+    border: 2px solid var(--c-border);
     border-radius: 6px;
     position: relative;
     overflow: hidden;
@@ -239,7 +240,7 @@ onUnmounted(() => {
 .player-arrow {
     position: absolute;
     font-size: 22px;
-    color: #00dfa8;
+    color: var(--c-accent);
     transform-origin: center center;
     left: -11px;
     top: -15px;
@@ -250,8 +251,8 @@ onUnmounted(() => {
     position: absolute;
     width: 38px;
     height: 38px;
-    background: rgba(0, 223, 168, 0.12);
-    border: 1.5px solid #00dfa8;
+    background: rgba(var(--c-accent-rgb), 0.12);
+    border: 1.5px solid var(--c-accent);
     border-radius: 50%;
     left: -19px;
     top: -19px;

@@ -1,6 +1,7 @@
 ﻿// 迷你儀錶面板：可切換 bar / arc 兩種樣式顯示轉速、車速與擋位，樣式選擇存入 localStorage
 
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed, ref, watch, onMounted } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 
@@ -24,9 +25,9 @@ const speedKph   = computed(() => Math.round(props.telemetry.SpeedMps * 3.6))
 const isHandbrake = computed(() => props.telemetry.HandBrake > 0)
 
 const rpmColor = computed(() => {
-  if (rpmPct.value >= 90) return '#ff4757'
-  if (rpmPct.value >= 75) return '#ffa502'
-  return '#00dfa8'
+  if (rpmPct.value >= 90) return THEME.danger
+  if (rpmPct.value >= 75) return THEME.warn
+  return THEME.accent
 })
 
 const gearDisplay = computed(() => {
@@ -115,7 +116,7 @@ const needlePoints = computed(() => {
 
     <!-- Header: title + style tabs + handbrake -->
     <div class="mg-header">
-      <div class="panel-title" style="margin-bottom:0">GAUGE</div>
+      <div class="panel-title" style="margin-bottom:0">MINI GAUGE</div>
       <div class="mg-style-tabs">
         <button :class="{ active: style === 'arc' }" @click="style = 'arc'">ARC</button>
         <button :class="{ active: style === 'bar' }" @click="style = 'bar'">BAR</button>
@@ -140,8 +141,8 @@ const needlePoints = computed(() => {
 
         <!-- Zone overlays -->
         <path :d="greenZoneArc" fill="rgba(0,255,187,0.04)"/>
-        <path :d="amberZoneArc" fill="rgba(255,165,2,0.07)"/>
-        <path :d="redZoneArc"   fill="rgba(255,71,87,0.13)"/>
+        <path :d="amberZoneArc" style="fill: rgba(var(--c-warn-rgb), 0.07)"/>
+        <path :d="redZoneArc"   style="fill: rgba(var(--c-danger-rgb), 0.13)"/>
 
         <!-- Fill arc -->
         <path v-if="fillArc" :d="fillArc" :fill="rpmColor" opacity="0.88"/>
@@ -232,14 +233,14 @@ const needlePoints = computed(() => {
 .mg-style-tabs {
   display: flex;
   gap: 2px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   padding: 2px;
   border-radius: 4px;
 }
 .mg-style-tabs button {
   background: transparent;
   border: none;
-  color: #5a7a90;
+  color: var(--c-text-muted);
   font-weight: 700;
   font-size: 10px;
   padding: 3px 7px;
@@ -248,14 +249,14 @@ const needlePoints = computed(() => {
   transition: all 0.15s;
   font-family: 'Consolas', monospace;
 }
-.mg-style-tabs button.active { background: #1a2535; color: #00dfa8; }
+.mg-style-tabs button.active { background: var(--c-border); color: var(--c-accent); }
 
 .mg-hb {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 2px solid #ff475722;
-  color: #ff475722;
+  border: 2px solid rgba(var(--c-danger-rgb), 0.13);
+  color: rgba(var(--c-danger-rgb), 0.13);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -266,9 +267,9 @@ const needlePoints = computed(() => {
   transition: all 0.2s;
 }
 .mg-hb.active {
-  border-color: #ff4757;
-  color: #ff4757;
-  box-shadow: 0 0 8px rgba(255, 71, 87, 0.5);
+  border-color: var(--c-danger);
+  color: var(--c-danger);
+  box-shadow: 0 0 8px rgba(var(--c-danger-rgb), 0.5);
 }
 
 .mg-content {
@@ -282,14 +283,14 @@ const needlePoints = computed(() => {
 
 /* BAR */
 .mg-top { display: flex; align-items: baseline; justify-content: space-between; }
-.mg-speed { font-size: 38px; font-weight: 800; color: #ffffff; line-height: 1; }
-.mg-unit  { font-size: 11px; color: #4a6475; font-weight: 600; margin-left: 3px; }
+.mg-speed { font-size: 38px; font-weight: 800; color: var(--c-text-bright); line-height: 1; }
+.mg-unit  { font-size: 11px; color: var(--c-dim); font-weight: 600; margin-left: 3px; }
 .mg-gear  { font-size: 44px; font-weight: 800; line-height: 1; }
 
 .mg-bar-track {
   position: relative;
   height: 14px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border-radius: 4px;
   overflow: hidden;
   border: 1px solid #151e29;
@@ -304,7 +305,7 @@ const needlePoints = computed(() => {
   position: absolute;
   top: 0; bottom: 0; right: 10%;
   width: 2px;
-  background: #ff475755;
+  background: rgba(var(--c-danger-rgb), 0.33);
 }
 .mg-rpm-row { display: flex; align-items: baseline; gap: 5px; }
 

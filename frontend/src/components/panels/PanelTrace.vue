@@ -1,6 +1,7 @@
 // 煞車痕跡面板：速度 + 油門 + 煞車三線疊圖，用於分析進出彎技術
 
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
@@ -22,12 +23,12 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 const series: CanvasSeries[] = [
   {
-    buf: brkBuf, head: () => head, color: '#ff4757', lineWidth: 1, opacity: 0.9,
+    buf: brkBuf, head: () => head, color: THEME.danger, lineWidth: 1, opacity: 0.9,
     mapY: (v, ch) => ch - (v / 100) * (ch - 2),
     enabled: () => showBrk.value,
   },
   {
-    buf: thrBuf, head: () => head, color: '#2ed573', lineWidth: 1, opacity: 0.9,
+    buf: thrBuf, head: () => head, color: THEME.live, lineWidth: 1, opacity: 0.9,
     mapY: (v, ch) => ch - (v / 100) * (ch - 2),
     enabled: () => showThr.value,
   },
@@ -37,7 +38,7 @@ const series: CanvasSeries[] = [
     enabled: () => showHp.value,
   },
   {
-    buf: spdBuf, head: () => head, color: '#60a5fa', lineWidth: 1.2,
+    buf: spdBuf, head: () => head, color: THEME.info, lineWidth: 1.2,
     mapY: (v, ch) => ch - (v / spdMax.value) * (ch - 2),
     enabled: () => showSpd.value,
   },
@@ -111,7 +112,7 @@ watch(() => props.telemetry.TimestampMS, () => {
 
 .stat-box {
   flex: 1;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border: 1px solid #151e29;
   border-radius: 6px;
   padding: 7px 10px;
@@ -121,23 +122,23 @@ watch(() => props.telemetry.TimestampMS, () => {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: #4a6475;
+  color: var(--c-dim);
   margin-bottom: 2px;
 }
 
-.thr-color { color: #2ed573; }
-.brk-color { color: #ff4757; }
+.thr-color { color: var(--c-live); }
+.brk-color { color: var(--c-danger); }
 
 .stat-val {
   font-size: 20px;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--c-text-bright);
   line-height: 1;
 }
 
 .stat-unit {
   font-size: 10px;
-  color: #4a6475;
+  color: var(--c-dim);
   font-weight: 600;
 }
 
@@ -150,11 +151,11 @@ watch(() => props.telemetry.TimestampMS, () => {
   flex: 0 0 auto;
 }
 
-.spd-color { color: #60a5fa; }
+.spd-color { color: var(--c-info); }
 .hp-color  { color: #fbbf24; }
-.leg-spd { color: #60a5fa; }
-.leg-thr { color: #2ed573; }
-.leg-brk { color: #ff4757; }
+.leg-spd { color: var(--c-info); }
+.leg-thr { color: var(--c-live); }
+.leg-brk { color: var(--c-danger); }
 .leg-hp  { color: #fbbf24; }
 
 .line-off { opacity: 0.3; }

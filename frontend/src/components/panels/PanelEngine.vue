@@ -1,9 +1,11 @@
 //引擎面板，顯示動力、扭矩、增壓和燃油狀態
 
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 import { createBuf, BUF_LEN, useCanvasChart, type CanvasSeries } from '../../composables/useCanvasChart'
+import { t } from '../../composables/useI18n'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -24,11 +26,11 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 const margin = 4
 const series: CanvasSeries[] = [
   {
-    buf: nmBuf, head: () => head, color: '#a78bfa', lineWidth: 0.8, opacity: 0.8,
+    buf: nmBuf, head: () => head, color: THEME.purple, lineWidth: 0.8, opacity: 0.8,
     mapY: (v, ch) => ch - (v / nmMax.value) * (ch - margin),
   },
   {
-    buf: hpBuf, head: () => head, color: '#00dfa8', lineWidth: 0.8,
+    buf: hpBuf, head: () => head, color: THEME.accent, lineWidth: 0.8,
     mapY: (v, ch) => ch - (v / hpMax.value) * (ch - margin),
   },
 ]
@@ -75,7 +77,7 @@ watch(() => props.telemetry.TimestampMS, () => {
           <div class="chart-scales">
             <span class="leg-hp">— {{ hpMax.toFixed(0) }} HP</span>
             <span class="leg-nm">--- {{ nmMax.toFixed(0) }} Nm</span>
-            <span class="chart-scale-hint dim">（峰值 = 頂端）</span>
+            <span class="chart-scale-hint dim">{{ t('engine.peakHint') }}</span>
           </div>
           <button class="chart-toggle-btn" @click="showChart = !showChart">{{ showChart ? '▲' : '▼' }}</button>
         </div>
@@ -119,15 +121,15 @@ watch(() => props.telemetry.TimestampMS, () => {
 
 .eng-box {
   flex: 1;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border: 1px solid #151e29;
   padding: 8px 12px;
   border-radius: 6px;
 }
 
-.eng-lbl { font-size: 9px; color: #4a6475; font-weight: 700; letter-spacing: 0.5px; }
-.eng-val { font-size: 22px; font-weight: 800; color: #ffffff; }
-.eng-unit { font-size: 11px; color: #4a6475; font-weight: 600; }
+.eng-lbl { font-size: 9px; color: var(--c-dim); font-weight: 700; letter-spacing: 0.5px; }
+.eng-val { font-size: 22px; font-weight: 800; color: var(--c-text-bright); }
+.eng-unit { font-size: 11px; color: var(--c-dim); font-weight: 600; }
 .eng-peak { font-size: 10px; font-family: 'Consolas', monospace; margin-top: 2px; }
 
 .chart-section {
@@ -162,14 +164,14 @@ watch(() => props.telemetry.TimestampMS, () => {
   background: #0a1118;
   border: 1px solid #1e2d3d;
   border-radius: 4px;
-  color: #3a5268;
+  color: var(--c-faint);
   font-size: 9px;
   padding: 2px 6px;
   cursor: pointer;
   transition: all 0.15s;
   line-height: 1;
 }
-.chart-toggle-btn:hover { border-color: #2a3f55; color: #6a8a9a; }
+.chart-toggle-btn:hover { border-color: var(--c-border-strong); color: #6a8a9a; }
 
 .chart-wrap {
   flex: 1;
@@ -181,19 +183,19 @@ watch(() => props.telemetry.TimestampMS, () => {
   overflow: hidden;
 }
 
-.leg-hp { color: #00dfa8; }
-.leg-nm { color: #a78bfa; }
+.leg-hp { color: var(--c-accent); }
+.leg-nm { color: var(--c-purple); }
 
 .engine-bars { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
 
 .bar-row { display: flex; align-items: center; gap: 10px; }
 
-.bar-lbl { font-size: 10px; font-weight: 800; color: #5a7a90; width: 40px; }
+.bar-lbl { font-size: 10px; font-weight: 800; color: var(--c-text-muted); width: 40px; }
 
 .bar-track {
   flex: 1;
   height: 12px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border-radius: 4px;
   overflow: hidden;
   border: 1px solid #151e29;
@@ -201,7 +203,7 @@ watch(() => props.telemetry.TimestampMS, () => {
 
 .bar-fill { height: 100%; border-radius: 3px; }
 .boost-fill { background: #a855f7; }
-.fuel-fill  { background: linear-gradient(90deg, #ff6b35, #ffa502); }
+.fuel-fill  { background: linear-gradient(90deg, #ff6b35, var(--c-warn)); }
 
-.bar-val { font-size: 11px; color: #5a7a90; width: 38px; text-align: right; }
+.bar-val { font-size: 11px; color: var(--c-text-muted); width: 38px; text-align: right; }
 </style>

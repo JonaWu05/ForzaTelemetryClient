@@ -1,5 +1,6 @@
 // ADI（人工地平線）計算 composable：將遙測 Roll/Pitch（rad）轉為度數與 SVG Y 軸偏移，並預先計算俯仰刻度線與坡度刻度位置
 import { computed, type Ref } from 'vue'
+import { THEME } from '../theme'
 
 const TO_DEG = 180 / Math.PI
 
@@ -42,28 +43,28 @@ export function useAdi(telemetry: Ref<any> | { value: any }) {
 }
 
 export function suspColor(v: number): string {
-  if (v > 0.8) return '#ff4757'
-  if (v > 0.5) return '#ffa502'
+  if (v > 0.8) return THEME.danger
+  if (v > 0.5) return THEME.warn
   return '#00ffbb'
 }
 
 export function gColor(g: number): string {
-  if (g > 1.0) return '#ff4757'
-  if (g > 0.7) return '#ffa502'
-  if (g > 0.3) return '#2ed573'
-  return '#4a6475'
+  if (g > 1.0) return THEME.danger
+  if (g > 0.7) return THEME.warn
+  if (g > 0.3) return THEME.live
+  return THEME.dim
 }
 
 export function tempCol(c: number): string {
-  if (c > 120) return '#ff4757'
-  if (c > 90)  return '#ffa502'
-  if (c > 50)  return '#2ed573'
-  return '#74b9ff'
+  if (c > 120) return THEME.danger
+  if (c > 90)  return THEME.warn
+  if (c > 50)  return THEME.live
+  return THEME.cold
 }
 
 export function slipCol(v: number): string {
   const a = Math.abs(v)
-  if (a > 0.3) return '#ff4757'
-  if (a > 0.1) return '#ffa502'
-  return '#4a6475'
+  if (a > 0.3) return THEME.danger
+  if (a > 0.1) return THEME.warn
+  return THEME.dim
 }

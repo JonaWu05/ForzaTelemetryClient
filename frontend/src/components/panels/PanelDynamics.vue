@@ -77,13 +77,13 @@ const bankTicks  = BANK_TICKS
         <div class="adi-readout">
           <span>
             <span class="dim">R </span>
-            <span class="mono" :style="{ color: Math.abs(rollDeg) > 20 ? '#ffa502' : '#c8dae8' }">
+            <span class="mono" :style="{ color: Math.abs(rollDeg) > 20 ? 'var(--c-warn)' : 'var(--c-text-primary)' }">
               {{ rollDeg >= 0 ? '+' : '' }}{{ rollDeg.toFixed(1) }}°
             </span>
           </span>
           <span>
             <span class="dim">P </span>
-            <span class="mono" :style="{ color: Math.abs(pitchDeg) > 10 ? '#ffa502' : '#c8dae8' }">
+            <span class="mono" :style="{ color: Math.abs(pitchDeg) > 10 ? 'var(--c-warn)' : 'var(--c-text-primary)' }">
               {{ pitchDeg >= 0 ? '+' : '' }}{{ pitchDeg.toFixed(1) }}°
             </span>
           </span>
@@ -149,7 +149,7 @@ const bankTicks  = BANK_TICKS
   width: 22px;
   min-height: 0;
   background: #0d1520;
-  border: 1px solid #1a2535;
+  border: 1px solid var(--c-border);
   border-radius: 3px;
   display: flex;
   flex-direction: column;

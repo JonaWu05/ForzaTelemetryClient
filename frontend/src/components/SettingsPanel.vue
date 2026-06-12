@@ -2,6 +2,7 @@
 
 <script lang="ts" setup>
 import { reactive, ref, watch, computed, onMounted } from 'vue'
+import { t } from '../composables/useI18n'
 
 export interface HudSettings {
   udpIp: string
@@ -11,6 +12,7 @@ export interface HudSettings {
   bottomPanels: (string | null)[]
   recDir: string
   disableGpu: boolean
+  language: string
 }
 
 const props = defineProps<{ settings: HudSettings }>()
@@ -20,6 +22,7 @@ const emit = defineEmits<{
   'update:bottomPanels': [(string | null)[]]
   'update:recDir':       [string]
   'update:disableGpu':   [boolean]
+  'update:language':     [string]
   'apply-udp':           [{ ip: string; port: string }]
   'open-guide':          []
 }>()
@@ -31,6 +34,15 @@ const local = reactive({
 
 const showGauge  = ref(props.settings.showGauge)
 const gaugeStyle = ref(props.settings.gaugeStyle ?? 'linear')
+
+const language = ref(props.settings.language ?? 'zh-TW')
+watch(language, (v) => emit('update:language', v))
+
+// 語言名稱以各自母語顯示，不隨介面語言翻譯
+const LANGUAGES = [
+  { id: 'zh-TW', label: '繁體中文' },
+  { id: 'en',    label: 'English' },
+]
 
 // Hardware acceleration: UI shows the positive ("GPU 硬體加速 開啟"),
 // stored as the inverse `disableGpu`. Takes effect only after an app restart.
@@ -64,25 +76,25 @@ function updateSlot(index: number, value: string | null) {
   emit('update:bottomPanels', allSlots.value.slice(0, activeCount.value))
 }
 
-const GAUGE_STYLES = [
-  { id: 'linear',   label: '橫條  Linear Bar',    desc: '水平 RPM 條 + 大速度數字' },
-  { id: 'analog',   label: '指針  Analog Needle', desc: 'SVG 圓形儀表盤 + 旋轉指針' },
-  { id: 'minimal',  label: '極簡  Minimal',       desc: '超大速度數字 + 底部細條' },
-  { id: 'f1lights', label: '賽車燈 LED Bars',     desc: '15 顆燈從綠到紅，紅線時閃爍' },
-]
+const GAUGE_STYLES = computed(() => [
+  { id: 'linear',   label: t('gaugeStyle.linear.label'),   desc: t('gaugeStyle.linear.desc') },
+  { id: 'analog',   label: t('gaugeStyle.analog.label'),   desc: t('gaugeStyle.analog.desc') },
+  { id: 'minimal',  label: t('gaugeStyle.minimal.label'),  desc: t('gaugeStyle.minimal.desc') },
+  { id: 'f1lights', label: t('gaugeStyle.f1lights.label'), desc: t('gaugeStyle.f1lights.desc') },
+])
 
-const PANEL_OPTIONS = [
-  { id: 'inputs',    label: '輸入',     sub: 'Throttle / Brake / Steer' },
-  { id: 'engine',    label: '引擎',     sub: 'Power / Torque / Boost'   },
-  { id: 'lap',       label: '圈速',     sub: 'Lap Times / Position'     },
-  { id: 'tire',      label: '輪胎',     sub: 'Temp / Suspension'        },
-  { id: 'map',       label: '地圖',     sub: 'GPS Track Map'            },
-  { id: 'gforce',    label: 'G 值',     sub: 'G-Force Meter'            },
-  { id: 'dynamics',  label: '車身動態', sub: 'Attitude + Suspension'    },
-  { id: 'balance',   label: '操控平衡', sub: 'Oversteer / Understeer'   },
-  { id: 'minigauge', label: '小儀表',   sub: 'Mini RPM Gauge'           },
-  { id: 'trace',     label: '煞車痕跡', sub: 'Speed / Throttle / Brake' },
-]
+const PANEL_OPTIONS = computed(() => [
+  { id: 'inputs',    label: t('panel.inputs'),    sub: 'Throttle / Brake / Steer' },
+  { id: 'engine',    label: t('panel.engine'),    sub: 'Power / Torque / Boost'   },
+  { id: 'lap',       label: t('panel.lap'),       sub: 'Lap Times / Position'     },
+  { id: 'tire',      label: t('panel.tire'),      sub: 'Temp / Suspension'        },
+  { id: 'map',       label: t('panel.map'),       sub: 'GPS Track Map'            },
+  { id: 'gforce',    label: t('panel.gforce'),    sub: 'G-Force Meter'            },
+  { id: 'dynamics',  label: t('panel.dynamics'),  sub: 'Attitude + Suspension'    },
+  { id: 'balance',   label: t('panel.balance'),   sub: 'Oversteer / Understeer'   },
+  { id: 'minigauge', label: t('panel.minigauge'), sub: 'Mini RPM Gauge'           },
+  { id: 'trace',     label: t('panel.trace'),     sub: 'Speed / Thr / Brk / HP' },
+])
 
 const recDir    = ref(props.settings.recDir ?? '')
 const defaultRecDir = ref('')
@@ -118,12 +130,26 @@ function applyUDP() {
   <div class="settings-root">
     <div class="settings-content">
 
+      <!-- Language -->
+      <section class="cfg-section">
+        <div class="section-title">{{ t('settings.sectionLang') }}</div>
+        <div class="gauge-style-row">
+          <label class="field-label">{{ t('settings.langLabel') }}</label>
+          <div class="select-wrapper">
+            <select v-model="language" class="style-select">
+              <option v-for="l in LANGUAGES" :key="l.id" :value="l.id">{{ l.label }}</option>
+            </select>
+            <span class="select-arrow">▾</span>
+          </div>
+        </div>
+      </section>
+
       <!-- Gauge toggle + style -->
       <section class="cfg-section">
-        <div class="section-title">頂部面板</div>
+        <div class="section-title">{{ t('settings.sectionTop') }}</div>
         <label class="toggle-row">
           <div class="toggle-info">
-            <span class="toggle-label-text">RPM / 速度儀表</span>
+            <span class="toggle-label-text">{{ t('settings.gaugeToggle') }}</span>
             <span class="toggle-desc dim">GaugePanel</span>
           </div>
           <div class="toggle-switch" :class="{ on: showGauge }" @click="showGauge = !showGauge">
@@ -132,7 +158,7 @@ function applyUDP() {
         </label>
 
         <div class="gauge-style-row">
-          <label class="field-label">儀表風格</label>
+          <label class="field-label">{{ t('settings.gaugeStyle') }}</label>
           <div class="select-wrapper">
             <select v-model="gaugeStyle" class="style-select">
               <option v-for="s in GAUGE_STYLES" :key="s.id" :value="s.id">
@@ -147,40 +173,40 @@ function applyUDP() {
 
       <!-- Performance -->
       <section class="cfg-section">
-        <div class="section-title">效能</div>
+        <div class="section-title">{{ t('settings.sectionPerf') }}</div>
         <label class="toggle-row">
           <div class="toggle-info">
-            <span class="toggle-label-text">GPU 硬體加速</span>
-            <span class="toggle-desc dim">{{ hwAccel ? '由 GPU 渲染介面（省 CPU，但與遊戲搶 GPU）' : '軟體渲染（不碰 GPU，改用 CPU）' }}</span>
+            <span class="toggle-label-text">{{ t('settings.hwAccel') }}</span>
+            <span class="toggle-desc dim">{{ hwAccel ? t('settings.hwAccelOn') : t('settings.hwAccelOff') }}</span>
           </div>
           <div class="toggle-switch" :class="{ on: hwAccel }" @click="hwAccel = !hwAccel">
             <div class="toggle-thumb"></div>
           </div>
         </label>
-        <p class="hint dim">遊戲掉幀時可兩種都試：GPU 已被遊戲吃滿 → 建議「關閉」走軟體渲染；GPU 有餘裕但 CPU 吃緊 → 改「開啟」。變更後需<strong>重新啟動程式</strong>才生效。</p>
+        <p class="hint dim" v-html="t('settings.hwAccelHint')"></p>
       </section>
 
       <!-- Bottom panel layout picker -->
       <section class="cfg-section">
-        <div class="section-title">底部面板配置</div>
+        <div class="section-title">{{ t('settings.sectionLayout') }}</div>
 
         <div class="layout-diagram">
           <!-- Gauge area indicator -->
           <div class="diagram-gauge" :class="{ 'is-on': showGauge }">
-            {{ showGauge ? '▬  RPM / 速度儀表（開啟）' : '⊘  儀表關閉 — 可使用 4 個面板格' }}
+            {{ showGauge ? t('settings.gaugeOn') : t('settings.gaugeOff') }}
           </div>
 
           <!-- Slot grid -->
           <div class="diagram-slots" :class="{ 'two-rows': !showGauge }">
             <div v-for="(slot, i) in visibleSlots" :key="i" class="diagram-cell">
-              <div class="cell-index dim">格 {{ i + 1 }}</div>
+              <div class="cell-index dim">{{ t('settings.slot', { n: i + 1 }) }}</div>
               <div class="select-wrapper">
                 <select
                   :value="slot ?? ''"
                   @change="updateSlot(i, ($event.target as HTMLSelectElement).value || null)"
                   class="style-select cell-select"
                 >
-                  <option value="">— 空白 —</option>
+                  <option value="">{{ t('settings.empty') }}</option>
                   <option
                     v-for="p in PANEL_OPTIONS"
                     :key="p.id"
@@ -193,7 +219,7 @@ function applyUDP() {
                 <span class="select-arrow">▾</span>
               </div>
               <div class="cell-sub dim">
-                {{ PANEL_OPTIONS.find(p => p.id === slot)?.sub ?? '未選擇' }}
+                {{ PANEL_OPTIONS.find(p => p.id === slot)?.sub ?? t('settings.notSelected') }}
               </div>
             </div>
           </div>
@@ -202,44 +228,44 @@ function applyUDP() {
 
       <!-- Recording dir -->
       <section class="cfg-section">
-        <div class="section-title">錄製設定</div>
-        <div class="section-desc dim">儲存對話框預設開啟的資料夾</div>
+        <div class="section-title">{{ t('settings.sectionRec') }}</div>
+        <div class="section-desc dim">{{ t('settings.recDirDesc') }}</div>
         <div class="rec-dir-row">
           <div class="rec-dir-display" :title="recDir || defaultRecDir">
-            <span class="rec-dir-path mono">{{ recDir || defaultRecDir || '載入中…' }}</span>
-            <span v-if="!recDir" class="rec-dir-badge dim">預設</span>
+            <span class="rec-dir-path mono">{{ recDir || defaultRecDir || t('settings.loading') }}</span>
+            <span v-if="!recDir" class="rec-dir-badge dim">{{ t('settings.default') }}</span>
           </div>
           <div class="rec-dir-actions">
-            <button class="apply-btn" @click="browseRecDir">瀏覽…</button>
-            <button v-if="recDir" class="reset-dir-btn dim" @click="resetRecDir" title="還原預設路徑">✕</button>
+            <button class="apply-btn" @click="browseRecDir">{{ t('settings.browse') }}</button>
+            <button v-if="recDir" class="reset-dir-btn dim" @click="resetRecDir" :title="t('settings.resetDir')">✕</button>
           </div>
         </div>
       </section>
 
       <!-- UDP config -->
       <section class="cfg-section">
-        <div class="section-title">UDP 連線設定</div>
-        <div class="section-desc dim">對應 Forza 遊戲中「資料輸出」的 IP 與埠號</div>
+        <div class="section-title">{{ t('settings.sectionUdp') }}</div>
+        <div class="section-desc dim">{{ t('settings.udpDesc') }}</div>
         <div class="udp-fields">
           <div class="field-group">
-            <label class="field-label">監聽 IP</label>
+            <label class="field-label">{{ t('settings.listenIp') }}</label>
             <input v-model="local.udpIp" class="field-input" placeholder="0.0.0.0" spellcheck="false" />
           </div>
           <div class="field-group field-group-port">
-            <label class="field-label">埠號 Port</label>
+            <label class="field-label">{{ t('settings.port') }}</label>
             <input v-model="local.udpPort" class="field-input" placeholder="20066" spellcheck="false" />
           </div>
         </div>
-        <button class="apply-btn" @click="applyUDP">套用 UDP 設定</button>
-        <p class="hint dim">套用後會重啟 UDP 監聽，Forza 需設定輸出至相同埠號</p>
+        <button class="apply-btn" @click="applyUDP">{{ t('settings.applyUdp') }}</button>
+        <p class="hint dim">{{ t('settings.udpHint') }}</p>
       </section>
 
       <!-- Guide link -->
       <button class="guide-link-btn" @click="emit('open-guide')">
         <span class="guide-link-icon">◎</span>
         <span class="guide-link-text">
-          <span class="guide-link-title">面板說明</span>
-          <span class="guide-link-sub dim">查看所有面板的數值解讀方式</span>
+          <span class="guide-link-title">{{ t('settings.guideTitle') }}</span>
+          <span class="guide-link-sub dim">{{ t('settings.guideSub') }}</span>
         </span>
         <span class="guide-link-arrow">→</span>
       </button>
@@ -266,8 +292,8 @@ function applyUDP() {
 }
 
 .cfg-section {
-  background: #0e1620;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-panel);
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   padding: 18px 20px;
   display: flex;
@@ -279,8 +305,8 @@ function applyUDP() {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #4e6b82;
-  border-left: 2px solid #00dfa8;
+  color: var(--c-title);
+  border-left: 2px solid var(--c-accent);
   padding-left: 6px;
 }
 
@@ -292,29 +318,29 @@ function applyUDP() {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border: 1px solid #151e29;
   border-radius: 6px;
   cursor: pointer;
   transition: border-color 0.2s;
 }
-.toggle-row:hover { border-color: #2a3f55; }
+.toggle-row:hover { border-color: var(--c-border-strong); }
 
 .toggle-info { display: flex; flex-direction: column; gap: 2px; }
-.toggle-label-text { font-size: 13px; font-weight: 600; color: #c8dae8; }
+.toggle-label-text { font-size: 13px; font-weight: 600; color: var(--c-text-primary); }
 .toggle-desc { font-size: 10px; font-family: 'Consolas', monospace; }
 
 .toggle-switch {
   width: 40px;
   height: 22px;
-  background: #1a2535;
-  border: 1px solid #2d3f55;
+  background: var(--c-border);
+  border: 1px solid var(--c-border-strong);
   border-radius: 11px;
   position: relative;
   transition: all 0.2s;
   flex-shrink: 0;
 }
-.toggle-switch.on { background: rgba(0, 223, 168, 0.15); border-color: #00dfa866; }
+.toggle-switch.on { background: rgba(var(--c-accent-rgb), 0.15); border-color: rgba(var(--c-accent-rgb), 0.4); }
 
 .toggle-thumb {
   position: absolute;
@@ -322,11 +348,11 @@ function applyUDP() {
   height: 16px;
   top: 2px;
   left: 2px;
-  background: #4a6475;
+  background: var(--c-dim);
   border-radius: 50%;
   transition: all 0.2s;
 }
-.toggle-switch.on .toggle-thumb { left: 20px; background: #00dfa8; box-shadow: 0 0 6px rgba(0, 223, 168, 0.5); }
+.toggle-switch.on .toggle-thumb { left: 20px; background: var(--c-accent); box-shadow: 0 0 6px rgba(var(--c-accent-rgb), 0.5); }
 
 /* ── Gauge style dropdown ── */
 .gauge-style-row {
@@ -342,10 +368,10 @@ function applyUDP() {
 
 .style-select {
   width: 100%;
-  background: #070a0e;
-  border: 1px solid #1e2a35;
+  background: var(--c-bg-deep);
+  border: 1px solid var(--c-border-light);
   border-radius: 6px;
-  color: #c8dae8;
+  color: var(--c-text-primary);
   font-family: 'Consolas', monospace;
   font-size: 13px;
   padding: 8px 32px 8px 12px;
@@ -354,15 +380,15 @@ function applyUDP() {
   cursor: pointer;
   transition: border-color 0.2s;
 }
-.style-select:focus { border-color: #00dfa866; }
-.style-select:hover { border-color: #2a3f55; }
+.style-select:focus { border-color: rgba(var(--c-accent-rgb), 0.4); }
+.style-select:hover { border-color: var(--c-border-strong); }
 
 .select-arrow {
   position: absolute;
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: #3a5268;
+  color: var(--c-faint);
   font-size: 12px;
   pointer-events: none;
 }
@@ -378,7 +404,7 @@ function applyUDP() {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border: 1px solid #151e29;
   border-radius: 8px;
   padding: 12px;
@@ -387,20 +413,20 @@ function applyUDP() {
 .diagram-gauge {
   padding: 8px 14px;
   border-radius: 6px;
-  border: 1px solid #1a2535;
-  background: #0a0d11;
+  border: 1px solid var(--c-border);
+  background: var(--c-bg-app);
   font-size: 11px;
   font-weight: 700;
-  color: #3a5268;
+  color: var(--c-faint);
   text-align: center;
   transition: all 0.25s;
   font-family: 'Consolas', monospace;
   letter-spacing: 0.5px;
 }
 .diagram-gauge.is-on {
-  border-color: #00dfa833;
-  color: #00dfa899;
-  background: #00dfa808;
+  border-color: rgba(var(--c-accent-rgb), 0.2);
+  color: rgba(var(--c-accent-rgb), 0.6);
+  background: rgba(var(--c-accent-rgb), 0.03);
 }
 
 .diagram-slots {
@@ -414,8 +440,8 @@ function applyUDP() {
   flex-direction: column;
   gap: 5px;
   padding: 10px 10px 8px;
-  background: #0a0d11;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-app);
+  border: 1px solid var(--c-border);
   border-radius: 6px;
 }
 
@@ -446,15 +472,15 @@ function applyUDP() {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1px;
-  color: #4a6475;
+  color: var(--c-dim);
   text-transform: uppercase;
 }
 
 .field-input {
-  background: #070a0e;
-  border: 1px solid #1e2a35;
+  background: var(--c-bg-deep);
+  border: 1px solid var(--c-border-light);
   border-radius: 6px;
-  color: #c8dae8;
+  color: var(--c-text-primary);
   font-family: 'Consolas', monospace;
   font-size: 14px;
   padding: 8px 12px;
@@ -462,14 +488,14 @@ function applyUDP() {
   transition: border-color 0.2s;
   width: 100%;
 }
-.field-input:focus { border-color: #00dfa866; }
+.field-input:focus { border-color: rgba(var(--c-accent-rgb), 0.4); }
 
 .apply-btn {
   align-self: flex-start;
-  background: #00dfa818;
-  border: 1px solid #00dfa844;
+  background: rgba(var(--c-accent-rgb), 0.09);
+  border: 1px solid rgba(var(--c-accent-rgb), 0.27);
   border-radius: 6px;
-  color: #00dfa8;
+  color: var(--c-accent);
   font-weight: 700;
   font-size: 12px;
   letter-spacing: 0.5px;
@@ -477,7 +503,7 @@ function applyUDP() {
   cursor: pointer;
   transition: all 0.2s;
 }
-.apply-btn:hover { background: #00dfa828; border-color: #00dfa888; }
+.apply-btn:hover { background: rgba(var(--c-accent-rgb), 0.16); border-color: rgba(var(--c-accent-rgb), 0.53); }
 
 .hint { font-size: 10px; line-height: 1.5; margin-top: -6px; }
 
@@ -491,8 +517,8 @@ function applyUDP() {
 .rec-dir-display {
   flex: 1;
   min-width: 0;
-  background: #070a0e;
-  border: 1px solid #1e2a35;
+  background: var(--c-bg-deep);
+  border: 1px solid var(--c-border-light);
   border-radius: 6px;
   padding: 8px 12px;
   display: flex;
@@ -503,7 +529,7 @@ function applyUDP() {
 
 .rec-dir-path {
   font-size: 11px;
-  color: #c8dae8;
+  color: var(--c-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -527,7 +553,7 @@ function applyUDP() {
 
 .reset-dir-btn {
   background: transparent;
-  border: 1px solid #1e2a35;
+  border: 1px solid var(--c-border-light);
   border-radius: 4px;
   font-size: 11px;
   padding: 6px 8px;
@@ -535,7 +561,7 @@ function applyUDP() {
   transition: all 0.2s;
   line-height: 1;
 }
-.reset-dir-btn:hover { border-color: #ff475744; color: #ff4757; }
+.reset-dir-btn:hover { border-color: rgba(var(--c-danger-rgb), 0.27); color: var(--c-danger); }
 
 /* ── Guide link ── */
 .guide-link-btn {
@@ -543,8 +569,8 @@ function applyUDP() {
   align-items: center;
   gap: 14px;
   width: 100%;
-  background: #0e1620;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-panel);
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   padding: 14px 18px;
   cursor: pointer;
@@ -552,13 +578,13 @@ function applyUDP() {
   transition: border-color 0.2s, background 0.2s;
 }
 .guide-link-btn:hover {
-  border-color: #00dfa844;
-  background: #00dfa808;
+  border-color: rgba(var(--c-accent-rgb), 0.27);
+  background: rgba(var(--c-accent-rgb), 0.03);
 }
 
 .guide-link-icon {
   font-size: 18px;
-  color: #00dfa8;
+  color: var(--c-accent);
   flex-shrink: 0;
 }
 
@@ -572,7 +598,7 @@ function applyUDP() {
 .guide-link-title {
   font-size: 13px;
   font-weight: 700;
-  color: #c8dae8;
+  color: var(--c-text-primary);
 }
 
 .guide-link-sub {
@@ -582,9 +608,9 @@ function applyUDP() {
 
 .guide-link-arrow {
   font-size: 16px;
-  color: #3a5268;
+  color: var(--c-faint);
   flex-shrink: 0;
   transition: color 0.2s;
 }
-.guide-link-btn:hover .guide-link-arrow { color: #00dfa8; }
+.guide-link-btn:hover .guide-link-arrow { color: var(--c-accent); }
 </style>

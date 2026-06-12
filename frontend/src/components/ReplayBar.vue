@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { ref, onUnmounted } from 'vue'
 import type { ReplayMode } from '../composables/useReplay'
+import { t } from '../composables/useI18n'
 
 const props = defineProps<{
   mode: ReplayMode
@@ -90,15 +91,15 @@ const RATES = [0.5, 1, 2, 4]
 
       <!-- 無檔案 -->
       <template v-if="!frameCount">
-        <button class="load-btn" @click="emit('load', props.recDir)">📂 載入錄製檔</button>
+        <button class="load-btn" @click="emit('load', props.recDir)">📂 {{ t('replay.load') }}</button>
       </template>
 
       <!-- 已載入 -->
       <template v-else>
         <div class="pb-controls">
-          <button class="pb-btn" title="回到開頭" @click="emit('seek', 0)">◀◀</button>
+          <button class="pb-btn" :title="t('replay.toStart')" @click="emit('seek', 0)">◀◀</button>
           <button class="pb-btn play-btn" @click="emit('toggle-play')">{{ playing ? '⏸' : '▶' }}</button>
-          <button class="pb-btn" title="跳到結尾" @click="emit('seek', frameCount - 1)">▶▶</button>
+          <button class="pb-btn" :title="t('replay.toEnd')" @click="emit('seek', frameCount - 1)">▶▶</button>
         </div>
 
         <span class="file-name dim">{{ fileName }}</span>
@@ -121,7 +122,7 @@ const RATES = [0.5, 1, 2, 4]
           </button>
         </div>
 
-        <button class="load-icon-btn dim" title="載入其他檔案" @click="emit('load', props.recDir)">📂</button>
+        <button class="load-icon-btn dim" :title="t('replay.loadOther')" @click="emit('load', props.recDir)">📂</button>
       </template>
     </template>
 
@@ -135,7 +136,7 @@ const RATES = [0.5, 1, 2, 4]
   align-items: center;
   gap: 10px;
   background: #080c12;
-  border: 1px solid #1a2535;
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   padding: 0 14px;
   height: 38px;
@@ -146,11 +147,11 @@ const RATES = [0.5, 1, 2, 4]
 }
 
 .replay-bar.recording {
-  border-color: #ff475744;
+  border-color: rgba(var(--c-danger-rgb), 0.27);
 }
 
 .replay-bar.replay-mode {
-  border-color: #00dfa844;
+  border-color: rgba(var(--c-accent-rgb), 0.27);
 }
 
 /* ── 左右佈局（live 模式）──────────────────── */
@@ -165,7 +166,7 @@ const RATES = [0.5, 1, 2, 4]
   background: transparent;
   border: 1px solid #1e2d3d;
   border-radius: 4px;
-  color: #4a6475;
+  color: var(--c-dim);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -173,10 +174,10 @@ const RATES = [0.5, 1, 2, 4]
   cursor: pointer;
   transition: all 0.2s;
 }
-.rec-btn:hover { border-color: #ff475766; color: #ff4757; }
-.rec-btn:hover .rec-dot { color: #ff4757; }
+.rec-btn:hover { border-color: rgba(var(--c-danger-rgb), 0.4); color: var(--c-danger); }
+.rec-btn:hover .rec-dot { color: var(--c-danger); }
 
-.rec-dot { color: #ff4757; font-size: 9px; }
+.rec-dot { color: var(--c-danger); font-size: 9px; }
 
 @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
 .pulse { animation: blink 1s ease-in-out infinite; }
@@ -185,30 +186,30 @@ const RATES = [0.5, 1, 2, 4]
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #ff4757;
+  color: var(--c-danger);
   font-family: 'Consolas', monospace;
   font-size: 12px;
 }
 
 .stop-btn {
   background: transparent;
-  border: 1px solid #ff475744;
+  border: 1px solid rgba(var(--c-danger-rgb), 0.27);
   border-radius: 4px;
-  color: #ff4757;
+  color: var(--c-danger);
   font-size: 10px;
   font-weight: 700;
   padding: 3px 10px;
   cursor: pointer;
   transition: all 0.2s;
 }
-.stop-btn:hover { background: #ff475718; }
+.stop-btn:hover { background: rgba(var(--c-danger-rgb), 0.09); }
 
 /* ── 模式切換按鈕 ────────────────────────────── */
 .mode-btn {
   background: transparent;
   border: 1px solid #1e2d3d;
   border-radius: 4px;
-  color: #4a6475;
+  color: var(--c-dim);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -218,24 +219,24 @@ const RATES = [0.5, 1, 2, 4]
   flex-shrink: 0;
   transition: all 0.2s;
 }
-.mode-btn:hover { border-color: #00dfa844; color: #00dfa8; }
+.mode-btn:hover { border-color: rgba(var(--c-accent-rgb), 0.27); color: var(--c-accent); }
 
-.live-btn { color: #00dfa8aa; border-color: #00dfa833; }
-.live-btn:hover { color: #00dfa8; border-color: #00dfa866; }
+.live-btn { color: rgba(var(--c-accent-rgb), 0.67); border-color: rgba(var(--c-accent-rgb), 0.2); }
+.live-btn:hover { color: var(--c-accent); border-color: rgba(var(--c-accent-rgb), 0.4); }
 
 /* ── 載入按鈕 ────────────────────────────────── */
 .load-btn {
   background: transparent;
   border: 1px dashed #1e2d3d;
   border-radius: 4px;
-  color: #4a6475;
+  color: var(--c-dim);
   font-size: 11px;
   font-weight: 700;
   padding: 3px 14px;
   cursor: pointer;
   transition: all 0.2s;
 }
-.load-btn:hover { border-color: #00dfa844; color: #c8dae8; }
+.load-btn:hover { border-color: rgba(var(--c-accent-rgb), 0.27); color: var(--c-text-primary); }
 
 .load-icon-btn {
   background: transparent;
@@ -260,7 +261,7 @@ const RATES = [0.5, 1, 2, 4]
 .pb-btn {
   background: transparent;
   border: none;
-  color: #5a7a90;
+  color: var(--c-text-muted);
   font-size: 11px;
   font-weight: 700;
   padding: 3px 6px;
@@ -268,9 +269,9 @@ const RATES = [0.5, 1, 2, 4]
   border-radius: 3px;
   transition: color 0.15s;
 }
-.pb-btn:hover { color: #c8dae8; }
-.play-btn { font-size: 13px; color: #00dfa8aa; }
-.play-btn:hover { color: #00dfa8; }
+.pb-btn:hover { color: var(--c-text-primary); }
+.play-btn { font-size: 13px; color: rgba(var(--c-accent-rgb), 0.67); }
+.play-btn:hover { color: var(--c-accent); }
 
 /* ── 檔名 ─────────────────────────────────────── */
 .file-name {
@@ -297,7 +298,7 @@ const RATES = [0.5, 1, 2, 4]
   width: 100%;
   height: 3px;
   border-radius: 2px;
-  background: #1a2535;
+  background: var(--c-border);
   outline: none;
   cursor: pointer;
 }
@@ -306,15 +307,15 @@ const RATES = [0.5, 1, 2, 4]
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #00dfa8;
+  background: var(--c-accent);
   cursor: pointer;
-  box-shadow: 0 0 4px #00dfa866;
+  box-shadow: 0 0 4px rgba(var(--c-accent-rgb), 0.4);
 }
 
 /* ── 時間顯示 ─────────────────────────────────── */
 .time-display {
   font-size: 11px;
-  color: #c8dae8;
+  color: var(--c-text-primary);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -328,15 +329,15 @@ const RATES = [0.5, 1, 2, 4]
 
 .rate-btn {
   background: transparent;
-  border: 1px solid #1a2535;
+  border: 1px solid var(--c-border);
   border-radius: 3px;
-  color: #4a6475;
+  color: var(--c-dim);
   font-size: 10px;
   font-weight: 700;
   padding: 2px 6px;
   cursor: pointer;
   transition: all 0.15s;
 }
-.rate-btn:hover { color: #c8dae8; border-color: #2a3f55; }
-.rate-btn.active { color: #00dfa8; border-color: #00dfa844; background: #00dfa80a; }
+.rate-btn:hover { color: var(--c-text-primary); border-color: var(--c-border-strong); }
+.rate-btn.active { color: var(--c-accent); border-color: rgba(var(--c-accent-rgb), 0.27); background: rgba(var(--c-accent-rgb), 0.04); }
 </style>

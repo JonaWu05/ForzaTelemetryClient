@@ -141,7 +141,7 @@ watch([dotX, dotY], ([x, y]) => {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 1.5px;
-  color: #4e6b82;
+  color: var(--c-title);
 }
 
 .g-stat-val { font-size: 24px; font-weight: 800; line-height: 1; }
@@ -150,9 +150,9 @@ watch([dotX, dotY], ([x, y]) => {
 .g-stat-dir {
   font-size: 9px;
   font-weight: 700;
-  color: #4a6475;
+  color: var(--c-dim);
   letter-spacing: 0.5px;
 }
 
-.g-divider { border-top: 1px solid #1a2535; margin: 2px 0; }
+.g-divider { border-top: 1px solid var(--c-border); margin: 2px 0; }
 </style>

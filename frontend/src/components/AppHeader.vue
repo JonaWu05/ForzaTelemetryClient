@@ -3,6 +3,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { getCarClassInfo } from '../utils/carClass'
+import { t } from '../composables/useI18n'
 
 export type TabId = 'gauge' | 'data' | 'map' | 'settings' | 'guide'
 
@@ -25,7 +26,7 @@ const emit = defineEmits<{
   <div class="header">
     <div class="nav-left">
       <span class="title">
-        Telemetry<span style="color: #00dfa8;"> Client</span>
+        Telemetry<span style="color: var(--c-accent);"> Client</span>
         <span style="font-size: 10px; color: #4a6475; margin-left: 8px; font-weight: 400;">// FH6 TELEMETRY</span>
       </span>
       <div class="tabs">
@@ -48,7 +49,7 @@ const emit = defineEmits<{
       <span class="dim mono">{{ pps }} PPS</span>
       <span class="dim separator">|</span>
       <button :class="['settings-btn', { active: activeTab === 'settings' }]"
-        @click="emit('update:activeTab', activeTab === 'settings' ? 'gauge' : 'settings')" title="設定">⚙</button>
+        @click="emit('update:activeTab', activeTab === 'settings' ? 'gauge' : 'settings')" :title="t('header.settings')">⚙</button>
     </div>
   </div>
 </template>
@@ -58,7 +59,7 @@ const emit = defineEmits<{
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #1a2535;
+  border-bottom: 1px solid var(--c-border);
   padding-bottom: 10px;
   flex: 0 0 auto;
 }
@@ -73,13 +74,13 @@ const emit = defineEmits<{
   font-weight: 800;
   font-size: 18px;
   letter-spacing: 1px;
-  color: #ffffff;
+  color: var(--c-text-bright);
 }
 
 .tabs {
   display: flex;
   gap: 4px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   padding: 3px;
   border-radius: 6px;
 }
@@ -87,7 +88,7 @@ const emit = defineEmits<{
 .tabs button {
   background: transparent;
   border: none;
-  color: #5a7a90;
+  color: var(--c-text-muted);
   font-weight: 700;
   font-size: 11px;
   padding: 6px 16px;
@@ -97,8 +98,8 @@ const emit = defineEmits<{
 }
 
 .tabs button.active {
-  background: #1a2535;
-  color: #00dfa8;
+  background: var(--c-border);
+  color: var(--c-accent);
 }
 
 .hdr-right {
@@ -119,8 +120,8 @@ const emit = defineEmits<{
 }
 
 .dot.live {
-  color: #2ed573;
-  text-shadow: 0 0 8px #2ed573;
+  color: var(--c-live);
+  text-shadow: 0 0 8px var(--c-live);
 }
 
 .dot.idle {
@@ -130,7 +131,7 @@ const emit = defineEmits<{
 .settings-btn {
   background: transparent;
   border: none;
-  color: #5a7a90;
+  color: var(--c-text-muted);
   font-size: 16px;
   cursor: pointer;
   padding: 2px 6px;
@@ -140,17 +141,17 @@ const emit = defineEmits<{
 }
 
 .settings-btn:hover {
-  color: #c8dae8;
+  color: var(--c-text-primary);
 }
 
 .settings-btn.active {
-  color: #00dfa8;
+  color: var(--c-accent);
 }
 
 .vehicle-name {
   font-size: 11px;
   font-weight: 700;
-  color: #c8dae8;
+  color: var(--c-text-primary);
   letter-spacing: 0.5px;
   max-width: 200px;
   overflow: hidden;

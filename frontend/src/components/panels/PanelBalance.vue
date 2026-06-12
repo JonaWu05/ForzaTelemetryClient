@@ -4,9 +4,11 @@
 // 負值 = 後輪滑多 → 轉向過度 (OVERSTEER)
 
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed, ref, watch } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 import { createBuf, BUF_LEN, useCanvasChart } from '../../composables/useCanvasChart'
+import { t } from '../../composables/useI18n'
 
 const props = defineProps<{ telemetry: Telemetry }>()
 
@@ -28,8 +30,8 @@ const balLabel = computed(() => {
 
 const balColor = computed(() => {
   const b = balance.value
-  if (Math.abs(b) < 0.3) return '#00dfa8'
-  return b > 0 ? '#60a5fa' : '#f97316'
+  if (Math.abs(b) < 0.3) return THEME.accent
+  return b > 0 ? THEME.info : '#f97316'
 })
 
 const peakOver  = ref(0)
@@ -55,7 +57,7 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 const series = [
   {
-    buf: balBuf, head: () => head, color: '#00dfa8', lineWidth: 1.5,
+    buf: balBuf, head: () => head, color: THEME.accent, lineWidth: 1.5,
     mapY: (v: number, ch: number) => Math.max(2, Math.min(ch - 2, ch / 2 - (v / SCALE) * (ch / 2 - 4))),
   },
 ]
@@ -63,7 +65,7 @@ const series = [
 const { tryPush } = useCanvasChart(canvasEl, series, {
   gridLines: [
     { yFraction: 0.25 },
-    { yFraction: 0.5, color: '#1a2535', lineWidth: 1 },
+    { yFraction: 0.5, color: THEME.border, lineWidth: 1 },
     { yFraction: 0.75 },
   ],
 })
@@ -149,7 +151,7 @@ const fmt = (v: number) => v.toFixed(1)
       <div class="hb-chart-section">
         <div class="hb-chart-header">
           <span class="under-col">▲ UNDER</span>
-          <span class="dim">± {{ SCALE }}° = 頂/底端</span>
+          <span class="dim">{{ t('balance.scaleHint', { scale: SCALE }) }}</span>
           <span class="over-col">▼ OVER</span>
         </div>
         <div class="hb-chart">
@@ -195,7 +197,7 @@ const fmt = (v: number) => v.toFixed(1)
   font-weight: 700;
 }
 
-.under-col { color: #60a5fa99; }
+.under-col { color: rgba(var(--c-info-rgb), 0.6); }
 .over-col  { color: #f9731699; }
 
 .hb-chart {

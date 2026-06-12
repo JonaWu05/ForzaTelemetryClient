@@ -1,5 +1,6 @@
 ﻿// 線性儀錶：以水平長條顯示轉速百分比，高轉速時變色提示換檔，含車速、擋位與手煞車警示
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 
@@ -14,9 +15,9 @@ const isHandbrakeActive = computed(() =>
 )
 const rpmColor = computed(() => {
   const p = rpmPct.value
-  if (p >= 90) return '#ff4757'
-  if (p >= 75) return '#ffa502'
-  return '#00dfa8'
+  if (p >= 90) return THEME.danger
+  if (p >= 75) return THEME.warn
+  return THEME.accent
 })
 const gearStr = computed(() => {
   if (props.telemetry.Gear === 0) return 'R'
@@ -75,8 +76,8 @@ const rpmTicks = computed(() => {
 <style scoped>
 .gauge-main-panel {
   flex: 1.2;
-  background: #0e1620;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-panel);
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   position: relative;
   display: flex;
@@ -93,11 +94,11 @@ const rpmTicks = computed(() => {
   align-items: center;
   opacity: 0.15;
   transition: all 0.2s ease;
-  color: #ff4757;
+  color: var(--c-danger);
 }
 .handbrake-indicator.active {
   opacity: 1;
-  text-shadow: 0 0 12px rgba(255, 71, 87, 0.8);
+  text-shadow: 0 0 12px rgba(var(--c-danger-rgb), 0.8);
 }
 .hb-icon { font-size: 24px; font-weight: 900; }
 .hb-text { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin-top: 2px; }
@@ -121,7 +122,7 @@ const rpmTicks = computed(() => {
 .rpm-bar-outer {
   height: 76px;
   background: #0d1520;
-  border: 2px solid #1e2a35;
+  border: 2px solid var(--c-border-light);
   position: relative;
   transform: skewX(-12deg);
   overflow: hidden;
@@ -136,8 +137,8 @@ const rpmTicks = computed(() => {
   position: absolute;
   right: 0; top: 0; bottom: 0;
   width: 12%;
-  background: rgba(255, 71, 87, 0.15);
-  border-left: 1px dashed rgba(255, 71, 87, 0.5);
+  background: rgba(var(--c-danger-rgb), 0.15);
+  border-left: 1px dashed rgba(var(--c-danger-rgb), 0.5);
   z-index: 1;
 }
 .rpm-tick {
@@ -150,7 +151,7 @@ const rpmTicks = computed(() => {
 .rpm-stripes {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(90deg, transparent, transparent 10px, #0e1620 10.5px, #0e1620 13px);
+  background: repeating-linear-gradient(90deg, transparent, transparent 10px, var(--c-bg-panel) 10.5px, var(--c-bg-panel) 13px);
   z-index: 2;
   pointer-events: none;
 }
@@ -178,15 +179,15 @@ const rpmTicks = computed(() => {
 .gear-display {
   font-size: 64px;
   font-weight: 900;
-  color: #ffffff;
+  color: var(--c-text-bright);
   line-height: 1;
-  border: 3px solid #1e2a35;
+  border: 3px solid var(--c-border-light);
   width: 85px; height: 85px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: #070a0e;
+  background: var(--c-bg-deep);
   z-index: 2;
 }
 .speed-display {
@@ -198,6 +199,6 @@ const rpmTicks = computed(() => {
   gap: 6px;
   z-index: 1;
 }
-.speed-val { font-size: 92px; font-weight: 800; color: #ffffff; line-height: 1; }
-.speed-unit { font-size: 16px; color: #4a6475; font-weight: 700; text-transform: uppercase; }
+.speed-val { font-size: 92px; font-weight: 800; color: var(--c-text-bright); line-height: 1; }
+.speed-unit { font-size: 16px; color: var(--c-dim); font-weight: 700; text-transform: uppercase; }
 </style>

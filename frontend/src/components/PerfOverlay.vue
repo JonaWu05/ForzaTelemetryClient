@@ -5,6 +5,7 @@
 
 <script lang="ts" setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { t } from '../composables/useI18n'
 
 const fps        = ref(0)   // rAF 實際幀率
 const frameMax   = ref(0)   // 過去 1 秒最差幀間隔 (ms)
@@ -56,7 +57,7 @@ onUnmounted(() => {
     <div class="perf-row"><span>FPS</span><b :class="{ warn: fps > 0 && fps < 50 }">{{ fps }}</b></div>
     <div class="perf-row"><span>frame max</span><b :class="{ warn: frameMax > 24 }">{{ frameMax }}<i>ms</i></b></div>
     <div class="perf-row"><span>longtask/s</span><b :class="{ warn: longTaskMs > 50 }">{{ longTaskMs }}<i>ms</i></b></div>
-    <div class="perf-hint">F8 關閉</div>
+    <div class="perf-hint">{{ t('perf.close') }}</div>
   </div>
 </template>
 
@@ -79,7 +80,7 @@ onUnmounted(() => {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #4e6b82;
+  color: var(--c-title);
   margin-bottom: 6px;
 }
 .perf-row {
@@ -89,10 +90,10 @@ onUnmounted(() => {
   gap: 12px;
   line-height: 1.6;
 }
-.perf-row span { color: #4a6475; }
-.perf-row b { color: #00dfa8; font-weight: 700; }
-.perf-row b.warn { color: #ff4757; }
-.perf-row i { font-size: 9px; color: #4a6475; font-style: normal; margin-left: 1px; }
+.perf-row span { color: var(--c-dim); }
+.perf-row b { color: var(--c-accent); font-weight: 700; }
+.perf-row b.warn { color: var(--c-danger); }
+.perf-row i { font-size: 9px; color: var(--c-dim); font-style: normal; margin-left: 1px; }
 .perf-hint {
   margin-top: 6px;
   font-size: 9px;

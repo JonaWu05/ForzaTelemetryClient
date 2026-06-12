@@ -1,6 +1,7 @@
 ﻿//詳細資料頁面
 
 <script lang="ts" setup>
+import { THEME } from '../theme'
 import { computed, getCurrentInstance, shallowRef, watch } from 'vue'
 import type { Telemetry } from '../types/telemetry'
 import { useAdi, suspColor, gColor, tempCol, slipCol, PITCH_LINES, BANK_TICKS } from '../composables/useAdi'
@@ -27,9 +28,9 @@ const rpmPct   = computed(() => {
   return Math.min((props.telemetry.CurrentEngineRpm - idle) / (max - idle) * 100, 100)
 })
 const rpmColor = computed(() => {
-  if (rpmPct.value > 90) return '#ff4757'
-  if (rpmPct.value > 75) return '#ffa502'
-  return '#00dfa8'
+  if (rpmPct.value > 90) return THEME.danger
+  if (rpmPct.value > 75) return THEME.warn
+  return THEME.accent
 })
 const boostBar = computed(() => props.telemetry.Boost / 14.503)
 const boostPct = computed(() => Math.min(Math.max(boostBar.value / 3.0, 0), 1) * 100)
@@ -100,9 +101,9 @@ const bankTicks  = BANK_TICKS
 // ── Tires ───────────────────────────────────────────────────────────────
 function fToC(f: number): number { return (f - 32) * 5 / 9 }
 function combCol(v: number): string {
-  if (v >= 2.0) return '#ff4757'
-  if (v >= 1.0) return '#ffa502'
-  return '#2ed573'
+  if (v >= 2.0) return THEME.danger
+  if (v >= 1.0) return THEME.warn
+  return THEME.live
 }
 
 const tyres = computed(() => [
@@ -179,7 +180,7 @@ const tyres = computed(() => [
           <span class="kv-val mono">{{ fuelPct.toFixed(1) }}%</span>
         </div>
         <div class="h-bar-track mt4">
-          <div class="h-bar-fill" style="background:linear-gradient(90deg,#b45309,#ffa502)"
+          <div class="h-bar-fill" style="background:linear-gradient(90deg,#b45309,var(--c-warn))"
             :style="{ width: fuelPct + '%' }"></div>
         </div>
       </div>
@@ -194,7 +195,7 @@ const tyres = computed(() => [
           </div>
           <div class="inp-row">
             <span class="inp-lbl">BRK</span>
-            <div class="inp-track"><div class="inp-fill" style="background:#ff4757" :style="{ width: pct(telemetry.Brake) + '%' }"></div></div>
+            <div class="inp-track"><div class="inp-fill" style="background:var(--c-danger)" :style="{ width: pct(telemetry.Brake) + '%' }"></div></div>
             <span class="inp-num mono">{{ pct(telemetry.Brake) }}%</span>
           </div>
           <div class="inp-row">
@@ -204,7 +205,7 @@ const tyres = computed(() => [
           </div>
           <div class="inp-row">
             <span class="inp-lbl">HBK</span>
-            <div class="inp-track"><div class="inp-fill" style="background:#ffa502" :style="{ width: pct(telemetry.HandBrake) + '%' }"></div></div>
+            <div class="inp-track"><div class="inp-fill" style="background:var(--c-warn)" :style="{ width: pct(telemetry.HandBrake) + '%' }"></div></div>
             <span class="inp-num mono">{{ pct(telemetry.HandBrake) }}%</span>
           </div>
           <div class="inp-row mt6">
@@ -229,7 +230,7 @@ const tyres = computed(() => [
         <div class="lap-list">
           <div class="lap-row">
             <span class="lap-lbl">CURRENT</span>
-            <span class="lap-time mono" style="color:#00dfa8">{{ formatLap(telemetry.CurrentLap) }}</span>
+            <span class="lap-time mono" style="color:var(--c-accent)">{{ formatLap(telemetry.CurrentLap) }}</span>
           </div>
           <div class="lap-row">
             <span class="lap-lbl">BEST</span>
@@ -402,13 +403,13 @@ const tyres = computed(() => [
           <div class="att-stats">
             <div class="att-row">
               <span class="att-lbl">ROLL</span>
-              <span class="mono att-val" :style="{ color: Math.abs(rollDeg) > 20 ? '#ffa502' : '#c8dae8' }">
+              <span class="mono att-val" :style="{ color: Math.abs(rollDeg) > 20 ? 'var(--c-warn)' : 'var(--c-text-primary)' }">
                 {{ rollDeg >= 0 ? '+' : '' }}{{ rollDeg.toFixed(2) }}°
               </span>
             </div>
             <div class="att-row">
               <span class="att-lbl">PITCH</span>
-              <span class="mono att-val" :style="{ color: Math.abs(pitchDeg) > 10 ? '#ffa502' : '#c8dae8' }">
+              <span class="mono att-val" :style="{ color: Math.abs(pitchDeg) > 10 ? 'var(--c-warn)' : 'var(--c-text-primary)' }">
                 {{ pitchDeg >= 0 ? '+' : '' }}{{ pitchDeg.toFixed(2) }}°
               </span>
             </div>
@@ -500,14 +501,14 @@ const tyres = computed(() => [
   align-items: center;
   gap: 8px;
   padding: 6px 0 8px;
-  border-bottom: 1px solid #1a2535;
+  border-bottom: 1px solid var(--c-border);
   margin-bottom: 2px;
 }
 
 .vehicle-name-text {
   font-size: 13px;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--c-text-bright);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -543,11 +544,11 @@ const tyres = computed(() => [
 /* ── Key-Value ── */
 .kv-list { display: flex; flex-direction: column; }
 .kv-row  { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 5px 0; border-bottom: 1px solid #0d1520; }
-.kv-lbl  { color: #4a6475; font-size: 11px; }
-.kv-val  { font-weight: 600; color: #c8dae8; }
+.kv-lbl  { color: var(--c-dim); font-size: 11px; }
+.kv-val  { font-weight: 600; color: var(--c-text-primary); }
 
 /* ── Bars ── */
-.h-bar-track { height: 5px; background: #070a0e; border-radius: 3px; overflow: hidden; }
+.h-bar-track { height: 5px; background: var(--c-bg-deep); border-radius: 3px; overflow: hidden; }
 .h-bar-fill  { height: 100%; border-radius: 3px; }
 
 /* ── RPM ── */
@@ -558,24 +559,24 @@ const tyres = computed(() => [
 /* ── Inputs ── */
 .inp-list { display: flex; flex-direction: column; gap: 6px; }
 .inp-row  { display: flex; align-items: center; gap: 6px; }
-.inp-lbl  { font-size: 9px; font-weight: 800; color: #3a5268; width: 26px; flex: 0 0 26px; letter-spacing: 0.5px; }
-.inp-track { flex: 1; height: 6px; background: #070a0e; border-radius: 3px; overflow: hidden; }
+.inp-lbl  { font-size: 9px; font-weight: 800; color: var(--c-faint); width: 26px; flex: 0 0 26px; letter-spacing: 0.5px; }
+.inp-track { flex: 1; height: 6px; background: var(--c-bg-deep); border-radius: 3px; overflow: hidden; }
 .inp-fill  { height: 100%; border-radius: 3px; }
 .inp-num   { font-size: 10px; font-weight: 700; width: 32px; text-align: right; color: #8a9ab0; }
 
 .steer-track { overflow: visible; position: relative; }
-.steer-fill  { position: absolute; top: 0; bottom: 0; background: #60a5fa; border-radius: 3px; }
-.steer-mid   { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: #2d3f55; }
+.steer-fill  { position: absolute; top: 0; bottom: 0; background: var(--c-info); border-radius: 3px; }
+.steer-mid   { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--c-border-strong); }
 
 /* ── Lap ── */
 .lap-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
-.lap-row  { display: flex; justify-content: space-between; align-items: center; background: #070a0e; border: 1px solid #0d1520; border-radius: 5px; padding: 5px 10px; }
-.lap-lbl  { font-size: 10px; font-weight: 800; color: #4a6475; }
+.lap-row  { display: flex; justify-content: space-between; align-items: center; background: var(--c-bg-deep); border: 1px solid #0d1520; border-radius: 5px; padding: 5px 10px; }
+.lap-lbl  { font-size: 10px; font-weight: 800; color: var(--c-dim); }
 .lap-time { font-size: 14px; font-weight: 700; }
 
 .lap-meta { display: flex; gap: 6px; }
-.meta-chip { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #070a0e; border: 1px solid #0d1520; border-radius: 5px; padding: 5px 4px; }
-.meta-val  { font-size: 14px; font-weight: 800; color: #ffffff; font-family: 'Consolas', monospace; }
+.meta-chip { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--c-bg-deep); border: 1px solid #0d1520; border-radius: 5px; padding: 5px 4px; }
+.meta-val  { font-size: 14px; font-weight: 800; color: var(--c-text-bright); font-family: 'Consolas', monospace; }
 
 /* ── G-Force ── */
 .g-layout     { display: flex; align-items: center; gap: 24px; }
@@ -585,30 +586,30 @@ const tyres = computed(() => [
 @keyframes gGlow { 0%,100% { opacity: 0.12; } 50% { opacity: 0.28; } }
 .g-stats      { display: flex; flex-direction: column; gap: 10px; flex: 1; }
 .g-stat-block { display: flex; flex-direction: column; gap: 1px; }
-.g-stat-lbl   { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; color: #4e6b82; }
+.g-stat-lbl   { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; color: var(--c-title); }
 .g-stat-val   { font-size: 24px; font-weight: 800; line-height: 1; }
 .g-combined   { font-size: 30px; }
-.g-stat-dir   { font-size: 10px; font-weight: 700; color: #4a6475; }
-.g-divider    { border-top: 1px solid #1a2535; }
+.g-stat-dir   { font-size: 10px; font-weight: 700; color: var(--c-dim); }
+.g-divider    { border-top: 1px solid var(--c-border); }
 
 /* ── Motion ── */
 .motion-grid  { display: flex; gap: 0 32px; flex-wrap: wrap; }
 .motion-group { min-width: 100px; flex: 1; }
-.motion-lbl   { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; color: #4e6b82; margin-bottom: 8px; }
-.motion-big   { font-size: 26px; font-weight: 800; color: #c8dae8; line-height: 1; }
-.motion-unit  { font-size: 11px; color: #4a6475; font-weight: 600; }
+.motion-lbl   { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; color: var(--c-title); margin-bottom: 8px; }
+.motion-big   { font-size: 26px; font-weight: 800; color: var(--c-text-primary); line-height: 1; }
+.motion-unit  { font-size: 11px; color: var(--c-dim); font-weight: 600; }
 .xyz-list     { display: flex; flex-direction: column; gap: 4px; }
 .xyz-row      { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
-.xyz-axis     { font-size: 9px; font-weight: 700; color: #3a5268; letter-spacing: 0.5px; width: 24px; flex: 0 0 24px; }
+.xyz-axis     { font-size: 9px; font-weight: 700; color: var(--c-faint); letter-spacing: 0.5px; width: 24px; flex: 0 0 24px; }
 
 /* ── Tyre Grid ── */
 .tyre-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.tyre-col  { background: #070a0e; border: 1px solid #1a2535; border-radius: 6px; padding: 10px 12px; }
-.tyre-id   { font-size: 13px; font-weight: 800; color: #00dfa8; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid #1a2535; }
+.tyre-col  { background: var(--c-bg-deep); border: 1px solid var(--c-border); border-radius: 6px; padding: 10px 12px; }
+.tyre-id   { font-size: 13px; font-weight: 800; color: var(--c-accent); margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--c-border); }
 .tyre-row  { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 3px 0; border-bottom: 1px solid #0a1018; }
-.tyre-lbl  { color: #4a6475; font-size: 10px; }
+.tyre-lbl  { color: var(--c-dim); font-size: 10px; }
 .tyre-susp-bar  { height: 4px; background: #111822; border-radius: 2px; overflow: hidden; }
-.tyre-susp-fill { height: 100%; background: linear-gradient(90deg, #1d4ed8, #60a5fa); border-radius: 2px; }
+.tyre-susp-fill { height: 100%; background: linear-gradient(90deg, #1d4ed8, var(--c-info)); border-radius: 2px; }
 
 /* ── Attitude & Suspension ── */
 .att-layout {
@@ -619,8 +620,8 @@ const tyres = computed(() => [
 }
 .att-svg     { flex: 0 0 160px; height: 160px; }
 .att-stats   { display: flex; flex-direction: column; gap: 8px; min-width: 130px; }
-.att-row     { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #070a0e; border: 1px solid #0d1520; border-radius: 5px; padding: 6px 10px; }
-.att-lbl     { font-size: 9px; font-weight: 800; letter-spacing: 1.5px; color: #4e6b82; }
+.att-row     { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--c-bg-deep); border: 1px solid #0d1520; border-radius: 5px; padding: 6px 10px; }
+.att-lbl     { font-size: 9px; font-weight: 800; letter-spacing: 1.5px; color: var(--c-title); }
 .att-val     { font-size: 14px; font-weight: 700; }
 
 .att-susp-col {
@@ -638,7 +639,7 @@ const tyres = computed(() => [
   width: 22px;
   min-height: 0;
   background: #0d1520;
-  border: 1px solid #1a2535;
+  border: 1px solid var(--c-border);
   border-radius: 3px;
   display: flex;
   flex-direction: column;
@@ -654,5 +655,5 @@ const tyres = computed(() => [
 .mt6  { margin-top: 6px; }
 .mt10 { margin-top: 10px; }
 .fw   { font-weight: 700; }
-.dim  { color: #4a6475; }
+.dim  { color: var(--c-dim); }
 </style>

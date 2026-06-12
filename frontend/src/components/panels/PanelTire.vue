@@ -2,6 +2,7 @@
 //顯示四個輪胎的溫度、滑移率、懸吊行程百分比等資訊
 
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import type { Telemetry } from '../../types/telemetry'
 import { tempCol } from '../../composables/useAdi'
 
@@ -26,9 +27,9 @@ const SLIP_MAX = 1.0
 function slipBarStyle(val: number): Record<string, string> {
   const pct = Math.min(Math.abs(val) / SLIP_MAX, 1) * 50
   if (val >= 0) {
-    return { left: '50%', right: 'auto', width: pct + '%', background: '#ffa502' }
+    return { left: '50%', right: 'auto', width: pct + '%', background: THEME.warn }
   }
-  return { right: '50%', left: 'auto', width: pct + '%', background: '#74b9ff' }
+  return { right: '50%', left: 'auto', width: pct + '%', background: THEME.cold }
 }
 
 function slipRatioLabel(val: number): string {
@@ -37,8 +38,8 @@ function slipRatioLabel(val: number): string {
 }
 
 function slipRatioColor(val: number): string {
-  if (Math.abs(val) < 0.05) return '#4a6475'
-  return val > 0 ? '#ffa502' : '#74b9ff'
+  if (Math.abs(val) < 0.05) return THEME.dim
+  return val > 0 ? THEME.warn : THEME.cold
 }
 
 </script>
@@ -97,8 +98,8 @@ function slipRatioColor(val: number): string {
 }
 
 .tire-v-cell {
-  background: #070a0e;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-deep);
+  border: 1px solid var(--c-border);
   border-radius: 6px;
   padding: 8px 10px;
   display: flex;
@@ -110,7 +111,7 @@ function slipRatioColor(val: number): string {
 .v-cell-header {
   font-size: 11px;
   font-weight: 800;
-  color: #00dfa8;
+  color: var(--c-accent);
   flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
@@ -150,7 +151,7 @@ function slipRatioColor(val: number): string {
   border-radius: 4px;
   position: relative;
   overflow: hidden;
-  border: 2px solid #2d3f55;
+  border: 2px solid var(--c-border-strong);
   flex: 0 0 18px;
 }
 
@@ -176,7 +177,7 @@ function slipRatioColor(val: number): string {
 .spring-overlay {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(180deg, transparent, transparent 5px, #070a0e 5px, #070a0e 7px);
+  background: repeating-linear-gradient(180deg, transparent, transparent 5px, var(--c-bg-deep) 5px, var(--c-bg-deep) 7px);
   z-index: 3;
   pointer-events: none;
 }
@@ -191,7 +192,7 @@ function slipRatioColor(val: number): string {
   font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.5px;
-  color: #3a5268;
+  color: var(--c-faint);
   width: 24px;
   flex: 0 0 24px;
 }
@@ -222,7 +223,7 @@ function slipRatioColor(val: number): string {
   top: -1px;
   bottom: -1px;
   width: 1px;
-  background: #2d3f55;
+  background: var(--c-border-strong);
   z-index: 2;
 }
 

@@ -1,5 +1,6 @@
 ﻿// F1 換檔燈風格儀錶：以 15 顆燈號顯示轉速區間（綠→黃→紅），含車速、擋位與手煞車警示
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 
@@ -21,9 +22,9 @@ const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
 
 // 0-4 = green, 5-9 = yellow, 10-14 = red
 function lightColor(i: number): string {
-  if (i < 5)  return '#00dfa8'
-  if (i < 10) return '#ffa502'
-  return '#ff4757'
+  if (i < 5)  return THEME.accent
+  if (i < 10) return THEME.warn
+  return THEME.danger
 }
 
 const litCount = computed(() => Math.floor(rpmFrac.value * LIGHT_COUNT))
@@ -41,9 +42,9 @@ const lights = computed(() =>
 
 const rpmColor = computed(() => {
   const f = rpmFrac.value
-  if (f >= 0.90) return '#ff4757'
-  if (f >= 0.75) return '#ffa502'
-  return '#00dfa8'
+  if (f >= 0.90) return THEME.danger
+  if (f >= 0.75) return THEME.warn
+  return THEME.accent
 })
 </script>
 
@@ -85,8 +86,8 @@ const rpmColor = computed(() => {
 <style scoped>
 .gauge-f1-panel {
   flex: 1.2;
-  background: #0e1620;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-panel);
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   position: relative;
   display: flex;
@@ -111,7 +112,7 @@ const rpmColor = computed(() => {
   height: 18px;
   border-radius: 50%;
   background: #0d1520;
-  border: 1px solid #1a2535;
+  border: 1px solid var(--c-border);
 }
 
 .shift-light.active {
@@ -136,13 +137,13 @@ const rpmColor = computed(() => {
   right: 16px;
   font-size: 18px;
   font-weight: 900;
-  color: #ff4757;
+  color: var(--c-danger);
   opacity: 0.12;
   transition: opacity 0.2s;
 }
 .hb-dot.active {
   opacity: 1;
-  text-shadow: 0 0 12px rgba(255,71,87,0.8);
+  text-shadow: 0 0 12px rgba(var(--c-danger-rgb),0.8);
 }
 
 /* ── Center block ── */
@@ -170,13 +171,13 @@ const rpmColor = computed(() => {
 .speed-num {
   font-size: 80px;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--c-text-bright);
   line-height: 1;
 }
 .speed-unit {
   font-size: 14px;
   font-weight: 700;
-  color: #4a6475;
+  color: var(--c-dim);
   text-transform: uppercase;
   letter-spacing: 2px;
 }

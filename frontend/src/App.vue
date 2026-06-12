@@ -9,6 +9,7 @@ import AppHeader, { type TabId } from './components/AppHeader.vue'
 import ReplayBar from './components/ReplayBar.vue'
 import PerfOverlay from './components/PerfOverlay.vue'
 import { useReplay } from './composables/useReplay'
+import { setLocale } from './composables/useI18n'
 import GaugePanel from './components/gauges/GaugePanel.vue'
 import SettingsPanel, { type HudSettings } from './components/SettingsPanel.vue'
 import PanelTire from './components/panels/PanelTire.vue'
@@ -86,6 +87,7 @@ const DEFAULT_SETTINGS: HudSettings = {
   bottomPanels: ['inputs', 'tire'] as (string | null)[],
   recDir: '',
   disableGpu: true,
+  language: 'zh-TW',
 }
 
 function parseSettings(s: any): HudSettings {
@@ -97,6 +99,7 @@ function parseSettings(s: any): HudSettings {
     bottomPanels: s.bottomPanels ?? DEFAULT_SETTINGS.bottomPanels,
     recDir: s.recDir ?? DEFAULT_SETTINGS.recDir,
     disableGpu: s.disableGpu ?? DEFAULT_SETTINGS.disableGpu,
+    language: s.language ?? DEFAULT_SETTINGS.language,
   }
 }
 
@@ -167,6 +170,12 @@ function onDisableGpu(val: boolean) {
   saveSettings()
 }
 
+function onLanguage(lang: string) {
+  settings.language = lang
+  setLocale(lang)
+  saveSettings()
+}
+
 async function onApplyUDP(cfg: { ip: string; port: string }) {
   settings.udpIp = cfg.ip
   settings.udpPort = cfg.port
@@ -193,6 +202,7 @@ onMounted(async () => {
   })
 
   await loadSettings()
+  setLocale(settings.language)
 
   const go = (window as any).go
   if (go?.main?.App?.SetUDPConfig) {
@@ -245,6 +255,7 @@ onMounted(async () => {
           @update:bottomPanels="onBottomPanels"
           @update:recDir="onRecDir"
           @update:disableGpu="onDisableGpu"
+          @update:language="onLanguage"
           @apply-udp="onApplyUDP" @open-guide="activeTab = 'guide'" />
       </div>
 
@@ -288,12 +299,12 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0a0d11;
+  background: var(--c-bg-app);
 }
 
 /* ── 共用工具類（供各 component 使用）── */
 .dim {
-  color: #4a6475;
+  color: var(--c-dim);
 }
 
 .mono {
@@ -304,7 +315,7 @@ body,
 /* ── Panel 框架（各 Panel* component 共用）── */
 .panel {
   background: linear-gradient(170deg, #121e2e 0%, #0b1420 100%);
-  border: 1px solid #1a2535;
+  border: 1px solid var(--c-border);
   border-top-color: #263c52;
   border-radius: 8px;
   padding: 14px;
@@ -319,9 +330,9 @@ body,
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #4e6b82;
+  color: var(--c-title);
   margin-bottom: 12px;
-  border-left: 2px solid #00dfa8;
+  border-left: 2px solid var(--c-accent);
   padding-left: 6px;
 }
 
@@ -337,7 +348,7 @@ body,
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #070a0e;
+  background: var(--c-bg-deep);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb {
@@ -348,7 +359,7 @@ body,
   background: #2a4460;
 }
 ::-webkit-scrollbar-corner {
-  background: #070a0e;
+  background: var(--c-bg-deep);
 }
 </style>
 
@@ -359,7 +370,7 @@ body,
   height: 100vh;
   padding: 16px;
   gap: 12px;
-  background: #0a0d11;
+  background: var(--c-bg-app);
   color: #d0dce8;
   font-family: 'Microsoft JhengHei', 'Segoe UI', system-ui, sans-serif;
   overflow: hidden;

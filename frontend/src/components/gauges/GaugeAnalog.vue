@@ -1,5 +1,6 @@
 ﻿// 類比圓形儀錶：SVG 繪製轉速弧線（8 點鐘起點、240° 掃描），顯示車速、擋位與換檔提示
 <script lang="ts" setup>
+import { THEME } from '../../theme'
 import { computed } from 'vue'
 import type { Telemetry } from '../../types/telemetry'
 
@@ -24,9 +25,9 @@ const gearStr = computed(() => {
 })
 const rpmColor = computed(() => {
   const f = rpmFrac.value
-  if (f >= 0.90) return '#ff4757'
-  if (f >= 0.75) return '#ffa502'
-  return '#00dfa8'
+  if (f >= 0.90) return THEME.danger
+  if (f >= 0.75) return THEME.warn
+  return THEME.accent
 })
 const isHandbrakeActive = computed(() => props.telemetry.HandBrake > 0)
 
@@ -115,7 +116,7 @@ const needleBase = computed(() => polar(START_DEG + rpmFrac.value * SWEEP + 180,
       <path :d="bgArc" fill="#0d1520" stroke="#1e2a35" stroke-width="1" />
 
       <!-- Redline zone -->
-      <path :d="redlineArc" fill="rgba(255,71,87,0.18)" />
+      <path :d="redlineArc" style="fill: rgba(var(--c-danger-rgb), 0.18)" />
 
       <!-- Fill arc (current RPM) -->
       <path v-if="fillArc" :d="fillArc" :fill="rpmColor" opacity="0.82" />
@@ -181,8 +182,8 @@ const needleBase = computed(() => polar(START_DEG + rpmFrac.value * SWEEP + 180,
 <style scoped>
 .gauge-analog-panel {
   flex: 1.2;
-  background: #0e1620;
-  border: 1px solid #1a2535;
+  background: var(--c-bg-panel);
+  border: 1px solid var(--c-border);
   border-radius: 8px;
   position: relative;
   display: flex;
@@ -203,13 +204,13 @@ const needleBase = computed(() => polar(START_DEG + rpmFrac.value * SWEEP + 180,
   display: flex;
   flex-direction: column;
   align-items: center;
-  color: #ff4757;
+  color: var(--c-danger);
   opacity: 0.12;
   transition: opacity 0.2s;
 }
 .hb-indicator.active {
   opacity: 1;
-  text-shadow: 0 0 12px rgba(255, 71, 87, 0.8);
+  text-shadow: 0 0 12px rgba(var(--c-danger-rgb), 0.8);
 }
 .hb-icon { font-size: 22px; font-weight: 900; }
 .hb-text { font-size: 9px; font-weight: 700; letter-spacing: 1px; margin-top: 2px; }
