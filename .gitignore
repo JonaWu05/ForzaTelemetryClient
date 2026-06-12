@@ -2,12 +2,11 @@ build/bin
 node_modules
 frontend/dist
 
-# Wails auto-generated Go→JS bindings
+# Wails 自動產生的 Go→JS 綁定
 frontend/wailsjs/
-
-# Wails dependency cache checksum
 frontend/package.json.md5
 
-# Claude Code personal config
+# 地圖瓦片不進版控
+frontend/public/maps/
+
 .claude/
-frontend/src.7z
