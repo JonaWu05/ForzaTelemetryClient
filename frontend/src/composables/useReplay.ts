@@ -40,14 +40,17 @@ export function useReplay() {
     const rawFrames: any[] = await go.main.App.LoadRecording(path)
     if (!rawFrames?.length) return
 
+    // rawFrames 是 Go 經 Wails 橋傳來、由 JS 獨佔的新物件，可直接就地補欄位，
+    // 不必再 spread 複製一份（長錄製時可省掉與 rawFrames 等量的記憶體）。
     let cachedOrdinal = -1, cachedName = ''
-    frames.value = rawFrames.map((f) => {
+    for (const f of rawFrames) {
       if (f.CarOrdinal !== cachedOrdinal) {
         cachedOrdinal = f.CarOrdinal
         cachedName = getVehicleName(f.CarOrdinal)
       }
-      return { ...f, VehicleName: cachedName } as Telemetry
-    })
+      f.VehicleName = cachedName
+    }
+    frames.value = rawFrames as Telemetry[]
     head.value = 0
     fileName.value = path.split(/[\\/]/).pop() ?? path
     mode.value = 'replay'

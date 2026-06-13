@@ -144,7 +144,7 @@ onUnmounted(() => {
     <div class="track-map-container">
         <div class="map-panel">
             <div class="panel-header">
-                <div class="panel-title">FORZA HORIZON 6 GPS</div>
+                <div class="panel-title">{{ t('map.title') }}</div>
                 <div class="hdr-actions">
                     <button :class="['reset-btn', { 'auto-on': autoCenter }]" @click="autoCenter = !autoCenter">
                         ⊙ {{ autoCenter ? t('map.autoCenter') : t('map.manual') }}

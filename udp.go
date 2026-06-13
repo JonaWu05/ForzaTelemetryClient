@@ -19,31 +19,43 @@ func (a *App) SetUDPConfig(ip, port string) string {
 	return "ok"
 }
 
-// startUDP 先綁 socket 讓錯誤立刻浮現，成功才交給監聽 goroutine
+// startUDP 先停掉舊監聽並等它釋放 socket，再綁新位址——否則沿用同一個埠重綁時
+// 舊 socket 還佔著，net.ListenUDP 會以「address already in use」失敗。
 func (a *App) startUDP(addr string) error {
 	udpAddr, err := net.ResolveUDPAddr("udp", addr)
-	if err != nil {
-		return err
-	}
-	conn, err := net.ListenUDP("udp", udpAddr)
 	if err != nil {
 		return err
 	}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+
 	if a.udpCancel != nil {
 		a.udpCancel()
+		if a.udpDone != nil {
+			<-a.udpDone // 等舊 listenForza 把 conn 關閉、埠釋放後才往下綁
+		}
 	}
+
+	conn, err := net.ListenUDP("udp", udpAddr)
+	if err != nil {
+		a.udpCancel = nil
+		a.udpDone = nil
+		return err
+	}
+
 	listenCtx, cancel := context.WithCancel(a.ctx)
+	done := make(chan struct{})
 	a.udpCancel = cancel
-	go a.listenForza(listenCtx, conn)
+	a.udpDone = done
+	go a.listenForza(listenCtx, conn, done)
 	return nil
 }
 
 // listenForza 內部兩個 goroutine 分工：一個全速收包只留最新一筆，
 // 主迴圈每 33ms（對齊前端 30Hz）才推送一次，避免無效推送
-func (a *App) listenForza(ctx context.Context, conn *net.UDPConn) {
+func (a *App) listenForza(ctx context.Context, conn *net.UDPConn, done chan struct{}) {
+	defer close(done) // 最後才執行（defer LIFO）：確保 conn 已關閉、埠已釋放後才通知
 	defer conn.Close()
 
 	go func() {

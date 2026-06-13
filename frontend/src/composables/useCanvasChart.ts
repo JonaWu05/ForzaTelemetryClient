@@ -40,14 +40,27 @@ export function useCanvasChart(
   const grid = options?.gridLines ?? STD_GRID
   let _lastPushMs = 0
 
+  // 快取 context 與尺寸：getContext 每幀重取有成本，而讀 clientWidth/Height
+  // 會強迫瀏覽器同步 layout reflow。改為只在掛載與尺寸變動（ResizeObserver）時更新。
+  let _ctx: CanvasRenderingContext2D | null = null
+  let _cw = 0
+  let _ch = 0
+  let _ro: ResizeObserver | null = null
+
+  function measure(canvas: HTMLCanvasElement) {
+    _cw = canvas.clientWidth
+    _ch = canvas.clientHeight
+  }
+
   function draw(scrollFrac: number) {
     const canvas = canvasRef.value
-    if (!canvas) return
-    const dpr = window.devicePixelRatio || 1
-    const cw = canvas.clientWidth
-    const ch = canvas.clientHeight
+    const ctx = _ctx
+    if (!canvas || !ctx) return
+    const cw = _cw
+    const ch = _ch
     if (cw <= 0 || ch <= 0) return
 
+    const dpr = window.devicePixelRatio || 1
     const pw = Math.round(cw * dpr)
     const ph = Math.round(ch * dpr)
     if (canvas.width !== pw || canvas.height !== ph) {
@@ -55,7 +68,6 @@ export function useCanvasChart(
       canvas.height = ph
     }
 
-    const ctx = canvas.getContext('2d')!
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, cw, ch)
 
@@ -114,10 +126,25 @@ export function useCanvasChart(
   }
 
   watch(canvasRef, (canvas) => {
-    if (canvas) { registerChart(reg); draw(0) }
-    else unregisterChart(reg)
+    _ro?.disconnect()
+    _ro = null
+    if (canvas) {
+      _ctx = canvas.getContext('2d')
+      measure(canvas)
+      _ro = new ResizeObserver(() => { measure(canvas); draw(0) })
+      _ro.observe(canvas)
+      registerChart(reg)
+      draw(0)
+    } else {
+      _ctx = null
+      unregisterChart(reg)
+    }
   })
-  onUnmounted(() => unregisterChart(reg))
+  onUnmounted(() => {
+    _ro?.disconnect()
+    _ro = null
+    unregisterChart(reg)
+  })
 
   return { tryPush }
 }

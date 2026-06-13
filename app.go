@@ -14,6 +14,7 @@ type App struct {
 	ctx       context.Context
 	mu        sync.Mutex
 	udpCancel context.CancelFunc
+	udpDone   chan struct{} // 舊監聽完全收掉（socket 已釋放）時關閉，供重啟時等待
 	recMu     sync.Mutex
 	recFile   *os.File
 	recWriter *bufio.Writer

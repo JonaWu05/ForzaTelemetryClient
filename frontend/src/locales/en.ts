@@ -15,6 +15,7 @@ export const messages: Record<keyof typeof zhMessages, string> = {
   'perf.close': 'F8 to close',
 
   // ── TrackMap ──
+  'map.title': 'FORZA HORIZON 6 GPS',
   'map.autoCenter': 'Auto Center',
   'map.manual': 'Manual',
   'map.recenter': 'Center',

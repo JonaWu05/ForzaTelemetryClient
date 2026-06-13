@@ -24,6 +24,7 @@ export const messages = {
   'perf.close': 'F8 關閉',
 
   // ── TrackMap ──
+  'map.title': 'FORZA HORIZON 6 衛星地圖',
   'map.autoCenter': '自動置中',
   'map.manual': '手動模式',
   'map.recenter': '置中',
