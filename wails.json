@@ -11,7 +11,7 @@
   },
   "info": {
     "productName": "ForzaTelemetryClient",
-    "productVersion": "0.1.8",
+    "productVersion": "0.2.0",
     "copyright": "© 2026 JonaWu",
     "comments": "Forza Horizon 6 即時遙測 HUD"
   }
