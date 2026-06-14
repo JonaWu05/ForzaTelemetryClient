@@ -547,7 +547,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
             <span class="lg"><span class="sw" :style="{ background: THEME.warn }"></span>{{ L.cmp }}<template v-if="abMode"> · {{ abSwap ? 'A' : 'B' }}</template></span>
           </span>
         </div>
-        <AnalysisMap :frames="refFrames" :ref-lap="refLap" :cmp-lap="cmpLap" :cmp-frames="cmpFrames" :corners="corners" :start="result?.start ?? null" />
+        <AnalysisMap :frames="refFrames" :ref-lap="refLap" :cmp-lap="cmpLap" :cmp-frames="cmpFrames" :corners="corners" :start="result?.start ?? null" :track-geom="activeProfile?.geometry ?? null" />
       </div>
 
       <!-- 右側分析欄：可捲動，之後新增的分析往這裡疊 -->

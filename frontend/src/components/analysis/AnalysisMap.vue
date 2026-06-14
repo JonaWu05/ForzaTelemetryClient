@@ -5,7 +5,7 @@ import { onMounted, onUnmounted, watch, ref, nextTick } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Telemetry } from '../../types/telemetry'
-import type { Corner, Lap } from '../../composables/analysis/useAnalysis'
+import type { Corner, Lap, TrackGeometry } from '../../composables/analysis/useAnalysis'
 import { makeMapCRS, gameToLatLng, TILE_OPTS, TILE_URL } from '../../composables/fh6map'
 import { THEME } from '../../theme'
 
@@ -16,6 +16,7 @@ const props = defineProps<{
   cmpFrames?: Telemetry[]   // 比較線的 frames（A/B 對比時來自另一份檔；預設同 frames）
   corners: Corner[]
   start: { x: number; z: number } | null
+  trackGeom?: TrackGeometry | null   // 鎖定官方賽道時的真幾何（中心線+內外緣）
 }>()
 
 const el = ref<HTMLElement | null>(null)
@@ -38,6 +39,19 @@ function redraw() {
   overlay.clearLayers()
   const { refLap, cmpLap, corners, start } = props
   const cmpFr = props.cmpFrames ?? props.frames
+
+  // 真賽道幾何（鎖定官方賽道時）：先畫在最底層 —— 路面 + 內外緣 + 中心線
+  const g = props.trackGeom
+  if (g && g.cx.length > 1) {
+    const outer = g.ox.map((x, i) => gameToLatLng(x, g.oz[i]))
+    const inner = g.ix.map((x, i) => gameToLatLng(x, g.iz[i]))
+    const center = g.cx.map((x, i) => gameToLatLng(x, g.cz[i]))
+    // 路面：外緣為外環、內緣為洞 → 填出賽道環帶
+    L.polygon([outer, inner], { stroke: false, fillColor: '#11151b', fillOpacity: 0.5 }).addTo(overlay)
+    L.polygon(outer, { color: '#e8edf2', weight: 1.5, opacity: 0.55, fill: false }).addTo(overlay)
+    L.polygon(inner, { color: '#e8edf2', weight: 1.5, opacity: 0.55, fill: false }).addTo(overlay)
+    L.polygon(center, { color: '#8b97a6', weight: 1, opacity: 0.45, dashArray: '4 5', fill: false }).addTo(overlay)
+  }
 
   // 兩條線同寬；先全部畫深色 halo（墊在底下，壓在地圖上才不會糊），再畫彩色線
   const refPts = refLap ? lapLatLngs(props.frames, refLap) : null
@@ -122,7 +136,7 @@ onUnmounted(() => {
   map?.remove(); map = null; overlay = null
 })
 
-watch(() => [props.frames, props.refLap, props.cmpLap, props.cmpFrames, props.corners], () => nextTick(redraw), { deep: false })
+watch(() => [props.frames, props.refLap, props.cmpLap, props.cmpFrames, props.corners, props.trackGeom], () => nextTick(redraw), { deep: false })
 </script>
 
 <template>

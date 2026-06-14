@@ -36,11 +36,20 @@ export interface TrackRef { ref: RefLine; avgSpeedKmh: number[]; avgLatG: number
 // 在參考圈上偵測到的一個彎。位置同時存「沿參考圈距離 s（本檔幾何）」與「within-lap DistanceTraveled（跨檔一致的賽道座標）」。
 export interface Corner { num: number; dir: 'L' | 'R'; sEnter: number; sApex: number; sExit: number; dtEnter: number; dtApex: number; dtExit: number; apexX: number; apexZ: number }
 
+// 真賽道幾何（由內外圈邊界檔產生）：DT 索引的中心線 + 內外緣，用來畫真賽道、算路寬/走線
+export interface TrackGeometry {
+  dt: number[]                   // 各幾何點的 within-lap DistanceTraveled
+  cx: number[]; cz: number[]     // 中心線
+  ox: number[]; oz: number[]     // 外緣
+  ix: number[]; iz: number[]     // 內緣
+}
+
 // 賽道鎖定設定檔：把某條賽道的彎用 DistanceTraveled 定死，跨檔重用 → apex 100% 一致。
 export interface TrackProfile {
   name: string
   lapLen: number                 // 單圈 DistanceTraveled 長度（識別/參考用）
   startX: number; startZ: number // 起終點線座標（識別用）
+  geometry?: TrackGeometry       // 有邊界檔的官方賽道才有真幾何
   corners: { dtEnter: number; dtApex: number; dtExit: number; dir: 'L' | 'R' }[]
 }
 
