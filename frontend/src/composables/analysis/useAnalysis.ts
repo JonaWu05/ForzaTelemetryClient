@@ -1,10 +1,20 @@
-// Replay 圈速分析引擎（純函式，吃整段 frames）
+// Replay 分析引擎 —— 一堆純函式，吃整段 frames、不碰 UI。
 //
-// FH6 在漫遊封閉計時賽不回傳 LapNumber/CurrentLap，所以這裡完全靠座標幾何切圈：
-//  1. 用 DistanceTraveled 由負穿 0 的那一幀，定出「真正的起跑/終點線」位置
-//  2. 每次車子離場後再進入起點線半徑內，取最近點當作過線 → 切圈
-//  3. 計時一律用 TimestampMS（毫秒、單調遞增），不用壞掉的 DistanceTraveled 當距離
-//  4. delta-T 用「滑動視窗最近點投影」把比較圈對齊到參考圈，算出每個賽道位置的時間差
+// 漫遊計時賽不回傳圈數/圈速，所以這裡完全靠座標自己重建。幾個關鍵觀念：
+//  - DistanceTraveled 是「賽道座標」：跟車、跟走線無關，過線歸零、沿賽道增加。
+//    拿來定起點、切圈、跨檔對位都靠它。但它不是公尺(一圈 5954 ≠ 實際 ~2460m)，
+//    所以計時用 TimestampMS、算實際距離/路寬用 PositionX/Z。
+//  - 起點 = DistanceTraveled 歸零的位置；圈 = 車子繞回起點。
+//  - 彎有兩種來源：沒有賽道資料時自由偵測(速度谷+橫向G)；有真幾何時直接用鎖定的 apex。
+//  - 走線、車輛狀態都建在這之上。
+//
+// 管線順序（也是本檔由上而下的排列）：
+//   findStartPoint → analyze(切圈) → buildRef/projectLap(對齊) → buildTrackRef(穩定基準)
+//   → detectCorners/applyProfile(彎) → cornerMetrics/cornerInput(逐彎數字+診斷)
+//   → analyzeLine/cornerLines(走線) → buildTrace(數據曲線) → cornerGear(檔位)
+//   → optimalLap(潛力) → consistency(一致性) → vehicleSummary(車輛狀態)
+// 每個輸出的「資料源 + 公式 + 門檻」完整說明見 docs/分析數據-資料源與計算公式.md；
+// 起點/彎道偵測的演算法細節見 docs/分析原理-起點與彎道偵測.md。
 import type { Telemetry } from '../../types/telemetry'
 
 export interface Lap {
@@ -49,7 +59,7 @@ export interface TrackProfile {
   name: string
   lapLen: number                 // 單圈 DistanceTraveled 長度（識別/參考用）
   startX: number; startZ: number // 起終點線座標（識別用）
-  geometry?: TrackGeometry       // 有邊界檔的官方賽道才有真幾何
+  geometry?: TrackGeometry       // 有邊界檔的內建賽道才有真幾何
   corners: { dtEnter: number; dtApex: number; dtExit: number; dir: 'L' | 'R' }[]
 }
 
@@ -301,6 +311,7 @@ export function buildProfile(name: string, corners: Corner[], lapLen: number, st
 // 套用賽道設定檔：把設定檔的 DistanceTraveled 彎位置對應到「這份檔的參考線」最近站 → 固定彎位置。
 // 因 DistanceTraveled 跨車一致（實測差 0.1%），不同檔/不同車套同一設定檔，apex 完全一致。
 export function applyProfile(ref: RefLine, profile: TrackProfile): Corner[] {
+  const g = profile.geometry
   const nearest = (dtVal: number): number => {
     let bi = 0, bd = Infinity
     for (let i = 0; i < ref.dt.length; i++) {
@@ -310,12 +321,106 @@ export function applyProfile(ref: RefLine, profile: TrackProfile): Corner[] {
     return bi
   }
   return profile.corners.map((pc, idx) => {
+    // sEnter/sApex/sExit 對應到本檔幾何(供 cornerMetrics 用玩家樣本對齊)
     const ei = nearest(pc.dtEnter), ai = nearest(pc.dtApex), xi = nearest(pc.dtExit)
+    // apex 標記:有真幾何時畫在「內側邊界的 apex 點」(你該切的點)；否則退回玩家走線
+    let apexX = ref.x[ai], apexZ = ref.z[ai]
+    if (g) {
+      const inside = edgeArc(g, pc.dtEnter, pc.dtExit, true) <= edgeArc(g, pc.dtEnter, pc.dtExit, false)
+      const p = geomAt(g, pc.dtApex)
+      apexX = inside ? p.ix : p.ox
+      apexZ = inside ? p.iz : p.oz
+    }
     return {
       num: idx + 1, dir: pc.dir,
       sEnter: ref.s[ei], sApex: ref.s[ai], sExit: ref.s[xi],
       dtEnter: pc.dtEnter, dtApex: pc.dtApex, dtExit: pc.dtExit,
-      apexX: ref.x[ai], apexZ: ref.z[ai],
+      apexX, apexZ,
+    }
+  })
+}
+
+// ── 走線分析（需要真賽道幾何）──────────────────────────────────────────────
+// 把玩家每一幀投影到賽道橫截面（內緣↔外緣），得知「在路上的橫向位置」。
+export interface LinePoint {
+  dt: number        // within-lap DistanceTraveled
+  frac: number      // 橫向位置：0=內緣、0.5=中心、1=外緣（可 <0 或 >1 = 出界）
+  lateralM: number  // 離中心線距離(m)，+ = 偏外緣側
+  widthM: number    // 該處路寬(m)
+  off: boolean      // 是否壓過邊界
+}
+
+// 在賽道幾何上把一個 DT 內插出中心線/內外緣座標
+function geomAt(g: TrackGeometry, dt: number) {
+  const n = g.dt.length
+  let i = 0
+  while (i < n - 1 && g.dt[i + 1] <= dt) i++
+  const j = Math.min(i + 1, n - 1)
+  const span = g.dt[j] - g.dt[i]
+  const f = span > 0 ? (dt - g.dt[i]) / span : 0
+  const lp = (a: number[]) => a[i] + (a[j] - a[i]) * f
+  return { cx: lp(g.cx), cz: lp(g.cz), ox: lp(g.ox), oz: lp(g.oz), ix: lp(g.ix), iz: lp(g.iz) }
+}
+
+// 把一圈每一幀投影到「它當下 DT 的橫截面(內緣↔外緣)」，得到橫向位置 frac 與離中心距離
+export function analyzeLine(frames: Telemetry[], lap: Lap, g: TrackGeometry, lapLen: number): LinePoint[] {
+  const out: LinePoint[] = []
+  const d0 = frames[lap.startFrame].DistanceTraveled
+  for (let i = lap.startFrame; i <= lap.endFrame; i++) {
+    const dt = (((frames[i].DistanceTraveled - d0) % lapLen) + lapLen) % lapLen
+    const p = geomAt(g, dt)
+    const iox = p.ox - p.ix, ioz = p.oz - p.iz          // 內緣 → 外緣 向量
+    const w2 = iox * iox + ioz * ioz
+    const t = w2 > 0 ? ((frames[i].PositionX - p.ix) * iox + (frames[i].PositionZ - p.iz) * ioz) / w2 : 0.5
+    const widthM = Math.sqrt(w2)
+    out.push({ dt, frac: t, lateralM: (t - 0.5) * widthM, widthM, off: t < -0.05 || t > 1.05 })
+  }
+  return out
+}
+
+// 某條邊（i=內緣 / o=外緣）在一個彎範圍內的弧長
+function edgeArc(g: TrackGeometry, dtA: number, dtB: number, inner: boolean): number {
+  const xs = inner ? g.ix : g.ox, zs = inner ? g.iz : g.oz
+  let arc = 0
+  for (let k = 1; k < g.dt.length; k++) {
+    if (g.dt[k] >= dtA && g.dt[k] <= dtB) arc += Math.hypot(xs[k] - xs[k - 1], zs[k] - zs[k - 1])
+  }
+  return arc
+}
+
+// 某一圈在每個彎的走線品質。走線好壞看兩個檢查點：apex 切內側 + 出彎 track-out 到外側。
+export interface CornerLine {
+  num: number
+  insideEdge: 'inner' | 'outer'  // 這個彎的內側（apex 側）是哪條邊
+  apexClipM: number              // 彎心段離內側邊最近距離(m)：≈0=切到 apex，大=沒吃到
+  exitOutM: number               // 出彎段離外側邊最近距離(m)：≈0=有 track-out 用滿，大=出彎太保守
+  offCount: number               // 出界幀數
+}
+
+const EXIT_MARGIN = 120  // DT：出彎窗往後延伸抓 track-out（apex 之後不只到 dtExit）
+
+export function cornerLines(line: LinePoint[], g: TrackGeometry, corners: Corner[]): CornerLine[] {
+  return corners.map((c) => {
+    // 內側邊 = 過彎弧較短那條（內線比較短）；外側 = 另一條
+    const inside = edgeArc(g, c.dtEnter, c.dtExit, true) <= edgeArc(g, c.dtEnter, c.dtExit, false)
+    let clip = Infinity, exitOut = Infinity, off = 0
+    for (const p of line) {
+      const inApex = p.dt >= c.dtEnter && p.dt <= c.dtExit               // 彎心段：量切內側
+      const inExit = p.dt >= c.dtApex && p.dt <= c.dtExit + EXIT_MARGIN  // 出彎段：量 track-out 外側
+      if (inApex) {
+        const dIn = inside ? p.frac * p.widthM : (1 - p.frac) * p.widthM
+        if (dIn < clip) clip = dIn
+      }
+      if (inExit) {
+        const dOut = inside ? (1 - p.frac) * p.widthM : p.frac * p.widthM
+        if (dOut < exitOut) exitOut = dOut
+      }
+      if ((inApex || inExit) && p.off) off++
+    }
+    return {
+      num: c.num, insideEdge: inside ? 'inner' : 'outer',
+      apexClipM: isFinite(clip) ? clip : NaN,
+      exitOutM: isFinite(exitOut) ? exitOut : NaN, offCount: off,
     }
   })
 }
@@ -365,27 +470,60 @@ export function cornerInput(frames: Telemetry[], samples: Sample[], c: Corner): 
   return { brakeS, throttleS, understeer: n ? (f - r) / n : 0 }
 }
 
-// ── C：整圈車輛狀態（胎溫平衡 / 懸吊觸底 / 整體轉向傾向）──────────────────────
+// ── 車輛狀態：從遙測反推一圈的車輛行為，給調車對比用 ──────────────────────────
+// 進/出彎平衡、出彎打滑、煞車鎖死、前後軸抓地、胎溫、觸底 —— 都是調車會看的訊號。
 export interface VehicleSummary {
   tempFL: number; tempFR: number; tempRL: number; tempRR: number
-  bottomingPct: number  // 任一輪懸吊接近全壓縮（觸底）的時間比例 %
-  understeerAvg: number // 全圈彎中平均 |前SA|-|後SA|，>0 偏推頭
+  balanceEntry: number  // 進彎(煞車中)平均 |前SA|-|後SA|(rad)：>0 推頭、<0 甩尾
+  balanceExit: number   // 出彎(油門中)同上
+  gripFront: number     // 前軸平均綜合滑移(抓地使用度，~1=接近極限)
+  gripRear: number      // 後軸
+  spinPct: number       // 出彎(油門中)任一輪打滑(slip ratio>門檻)的時間比例 %
+  lockPct: number       // 煞車中任一輪鎖死(slip ratio<-門檻)的時間比例 %
+  bottomingPct: number  // 任一輪懸吊接近全壓縮(觸底)的時間比例 %
 }
 
+const SLIP_TH = 0.2   // slip ratio 打滑/鎖死門檻
+const CORNER_G = 4    // |橫向G| 超過此值算「在轉向」(m/s²)
+
 export function vehicleSummary(frames: Telemetry[], lap: Lap): VehicleSummary {
-  let fl = 0, fr = 0, rl = 0, rr = 0, n = 0, bottom = 0, usum = 0, un = 0
+  let fl = 0, fr = 0, rl = 0, rr = 0, n = 0, bottom = 0
+  let beSum = 0, beN = 0, bxSum = 0, bxN = 0      // 進/出彎平衡
+  let gfSum = 0, grSum = 0, gN = 0                // 前/後軸抓地
+  let spinN = 0, spinHit = 0, lockN = 0, lockHit = 0
   for (let i = lap.startFrame; i <= lap.endFrame; i++) {
     const f = frames[i]
     fl += f.TireTempFL; fr += f.TireTempFR; rl += f.TireTempRL; rr += f.TireTempRR; n++
     // Forza NormSuspTravel：1.0 = 全壓縮，接近 1 視為觸底
     if (Math.max(f.NormSuspTravelFL, f.NormSuspTravelFR, f.NormSuspTravelRL, f.NormSuspTravelRR) > 0.92) bottom++
-    // 只在明顯轉向時(|橫向G|>4 m/s²)計入平衡
-    if (Math.abs(f.AccelerationX) > 4) {
-      usum += (Math.abs(f.TireSlipAngleFL) + Math.abs(f.TireSlipAngleFR)) / 2 - (Math.abs(f.TireSlipAngleRL) + Math.abs(f.TireSlipAngleRR)) / 2
-      un++
+
+    const front = (Math.abs(f.TireSlipAngleFL) + Math.abs(f.TireSlipAngleFR)) / 2
+    const rear = (Math.abs(f.TireSlipAngleRL) + Math.abs(f.TireSlipAngleRR)) / 2
+    if (Math.abs(f.AccelerationX) > CORNER_G) {     // 轉向中才算平衡/抓地
+      gfSum += (Math.abs(f.TireCombinedSlipFL) + Math.abs(f.TireCombinedSlipFR)) / 2
+      grSum += (Math.abs(f.TireCombinedSlipRL) + Math.abs(f.TireCombinedSlipRR)) / 2
+      gN++
+      if (f.Brake > 20) { beSum += front - rear; beN++ }     // 進彎=煞車中
+      if (f.Accel > 150) { bxSum += front - rear; bxN++ }    // 出彎=油門中
+    }
+    // 出彎打滑(任一輪 slip ratio 過大)
+    if (f.Accel > 150) {
+      spinN++
+      if (Math.max(f.TireSlipRatioFL, f.TireSlipRatioFR, f.TireSlipRatioRL, f.TireSlipRatioRR) > SLIP_TH) spinHit++
+    }
+    // 煞車鎖死(任一輪 slip ratio 過小=負)
+    if (f.Brake > 30) {
+      lockN++
+      if (Math.min(f.TireSlipRatioFL, f.TireSlipRatioFR, f.TireSlipRatioRL, f.TireSlipRatioRR) < -SLIP_TH) lockHit++
     }
   }
-  return { tempFL: fl / n, tempFR: fr / n, tempRL: rl / n, tempRR: rr / n, bottomingPct: n ? 100 * bottom / n : 0, understeerAvg: un ? usum / un : 0 }
+  return {
+    tempFL: fl / n, tempFR: fr / n, tempRL: rl / n, tempRR: rr / n,
+    balanceEntry: beN ? beSum / beN : 0, balanceExit: bxN ? bxSum / bxN : 0,
+    gripFront: gN ? gfSum / gN : 0, gripRear: gN ? grSum / gN : 0,
+    spinPct: spinN ? 100 * spinHit / spinN : 0, lockPct: lockN ? 100 * lockHit / lockN : 0,
+    bottomingPct: n ? 100 * bottom / n : 0,
+  }
 }
 
 // ── 理論最速圈 + 一致性 ──────────────────────────────────────────────────────
@@ -440,6 +578,80 @@ export function optimalLap(frames: Telemetry[], ref: RefLine, laps: Lap[], corne
   }
   return { sectors, theoreticalMs: theoretical }
 }
+
+// ── 多通道數據曲線（data trace）──────────────────────────────────────────────
+// 把一圈的投影樣本攤成各通道陣列，沿賽道距離 s 對齊。delta-T 只說「哪裡掉時間」，
+// 這些原始通道(車速/油門/煞車/檔位)說「為什麼」—— 一眼看到煞太早、油門晚補、檔位不對。
+export interface TraceChannels {
+  s: number[]        // 沿賽道距離(m)，跟 delta-T 同一條橫軸
+  speed: number[]    // km/h
+  throttle: number[] // 0–100 %
+  brake: number[]    // 0–100 %
+  gear: number[]     // 檔位（11=空檔，畫圖時忽略）
+}
+
+export function buildTrace(frames: Telemetry[], samples: Sample[]): TraceChannels {
+  const s: number[] = [], speed: number[] = [], throttle: number[] = [], brake: number[] = [], gear: number[] = []
+  for (const sm of samples) {
+    const f = frames[sm.frame]
+    s.push(sm.s); speed.push(sm.speedKmh)
+    throttle.push(f.Accel / 255 * 100)
+    brake.push(f.Brake / 255 * 100)
+    gear.push(f.Gear)
+  }
+  return { s, speed, throttle, brake, gear }
+}
+
+// ── 逐彎檔位 / 轉速 / 換檔 ──────────────────────────────────────────────────
+// apex(最低速處)在哪個檔、轉速多少、彎裡換了幾次檔。調終傳/檔位很需要：
+// apex 拉到紅線 = 檔位太短該升、轉速太低 = 檔位太長拖不出力。
+export interface CornerGear {
+  apexGear: number   // 過彎最低速那一刻的檔位
+  apexRpm: number    // 同一刻的引擎轉速
+  rpmPct: number     // apexRpm / EngineMaxRpm（0–1，接近 1 = 逼近紅線）
+  shifts: number     // 彎範圍內的換檔次數
+}
+
+export function cornerGear(frames: Telemetry[], samples: Sample[], c: Corner): CornerGear | null {
+  let apexSpeed = Infinity, apexFrame = -1, shifts = 0, prevGear = -1
+  for (const sm of samples) {
+    if (sm.s < c.sEnter || sm.s > c.sExit) continue
+    const f = frames[sm.frame]
+    if (sm.speedKmh < apexSpeed) { apexSpeed = sm.speedKmh; apexFrame = sm.frame }
+    if (prevGear > 0 && prevGear <= 10 && f.Gear <= 10 && f.Gear !== prevGear) shifts++
+    if (f.Gear <= 10) prevGear = f.Gear
+  }
+  if (apexFrame < 0) return null
+  const f = frames[apexFrame]
+  return {
+    apexGear: f.Gear, apexRpm: Math.round(f.CurrentEngineRpm),
+    rpmPct: f.EngineMaxRpm > 0 ? f.CurrentEngineRpm / f.EngineMaxRpm : 0,
+    shifts,
+  }
+}
+
+// ── 一致性（逐圈穩定度）──────────────────────────────────────────────────────
+// 刷榜練的是「每圈都跑得出來」。圈速越集中越穩；標準差/全距量這件事。
+export interface Consistency {
+  lapMs: number[]    // 各完整圈圈速
+  meanMs: number
+  stdevMs: number    // 母體標準差（越小越穩）
+  bestMs: number
+  worstMs: number
+}
+
+export function consistency(laps: Lap[]): Consistency {
+  const lapMs = laps.map((l) => l.timeMs)
+  const n = lapMs.length
+  if (!n) return { lapMs, meanMs: 0, stdevMs: 0, bestMs: 0, worstMs: 0 }
+  const mean = lapMs.reduce((a, b) => a + b, 0) / n
+  const variance = lapMs.reduce((a, b) => a + (b - mean) * (b - mean), 0) / n
+  return { lapMs, meanMs: mean, stdevMs: Math.sqrt(variance), bestMs: Math.min(...lapMs), worstMs: Math.max(...lapMs) }
+}
+
+// 每個彎一個固定色相(0–360)：逐彎表的彎號色塊與地圖上的彎號標記共用，
+// 同一個彎在表格和地圖同色 → 好認、對得起來。質數步進讓相鄰彎顏色分得開。
+export function cornerHue(num: number): number { return (num * 53) % 360 }
 
 // 圈速格式化：57500 → "57.500" / 表頭用
 export function fmtLap(ms: number): string {

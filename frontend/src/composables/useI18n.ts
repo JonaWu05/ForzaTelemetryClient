@@ -1,4 +1,3 @@
-// 輕量 i18n：全域 locale ref + 字典查表；t() 讀 locale.value，切換語言時用到的元件自動重渲染
 import { ref, computed } from 'vue'
 import * as zhTW from '../locales/zh-TW'
 import * as en from '../locales/en'
