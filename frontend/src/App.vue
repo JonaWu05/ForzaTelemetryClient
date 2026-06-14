@@ -5,6 +5,7 @@ import type { Telemetry } from './types/telemetry'
 import { getVehicleName } from './data/carOrdinals'
 import TrackMap from './components/TrackMap.vue'
 import DetailedData from './components/DetailedData.vue'
+import AnalysisTab from './components/AnalysisTab.vue'
 import AppHeader, { type TabId } from './components/AppHeader.vue'
 import ReplayBar from './components/ReplayBar.vue'
 import PerfOverlay from './components/PerfOverlay.vue'
@@ -248,6 +249,10 @@ onMounted(async () => {
 
       <div v-if="activeTab === 'map'" style="height: 100%;">
         <TrackMap :telemetry="activeTelemetry" />
+      </div>
+
+      <div v-if="activeTab === 'analysis'" style="height: 100%;">
+        <AnalysisTab />
       </div>
 
       <div v-if="activeTab === 'settings'" style="height: 100%;">

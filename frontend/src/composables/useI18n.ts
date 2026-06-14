@@ -9,7 +9,7 @@ export type MsgKey = keyof typeof zhTW.messages
 
 const dicts = { 'zh-TW': zhTW, 'en': en } as const
 
-const locale = ref<Locale>('zh-TW')
+export const locale = ref<Locale>('zh-TW')
 
 export function setLocale(l: string) {
   locale.value = l === 'en' ? 'en' : 'zh-TW'

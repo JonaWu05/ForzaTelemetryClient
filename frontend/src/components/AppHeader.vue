@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { getCarClassInfo } from '../utils/carClass'
 import { t } from '../composables/useI18n'
 
-export type TabId = 'gauge' | 'data' | 'map' | 'settings' | 'guide'
+export type TabId = 'gauge' | 'data' | 'map' | 'analysis' | 'settings' | 'guide'
 
 const props = defineProps<{
   activeTab: TabId
@@ -33,6 +33,7 @@ const emit = defineEmits<{
         <button :class="{ active: activeTab === 'gauge' }" @click="emit('update:activeTab', 'gauge')">Gauge</button>
         <button :class="{ active: activeTab === 'data' }" @click="emit('update:activeTab', 'data')">Data</button>
         <button :class="{ active: activeTab === 'map' }" @click="emit('update:activeTab', 'map')">Map</button>
+        <button :class="{ active: activeTab === 'analysis' }" @click="emit('update:activeTab', 'analysis')">Analysis</button>
       </div>
     </div>
     <div class="hdr-right">
