@@ -30,8 +30,8 @@ export interface DeltaPoint { s: number; deltaMs: number }
 // 比較圈投影到參考圈後，每一幀的對齊樣本（ri = 命中的參考折線索引/基準站）
 export interface Sample { s: number; ri: number; tMs: number; refTMs: number; speedKmh: number; frame: number }
 
-// 固定的賽道參考：以最快圈為幾何基準，速度取各圈平均（讓彎道偵測穩定、不隨選圈飄動）
-export interface TrackRef { ref: RefLine; avgSpeedKmh: number[] }
+// 固定的賽道參考：以最快圈為幾何基準，速度與橫向 G 取各圈平均（讓彎道偵測穩定、不隨選圈飄動）
+export interface TrackRef { ref: RefLine; avgSpeedKmh: number[]; avgLatG: number[] }
 
 // 在參考圈上偵測到的一個彎（位置以「沿參考圈距離 s」表示，所有圈共用同一組）
 export interface Corner { num: number; dir: 'L' | 'R'; sEnter: number; sApex: number; sExit: number; apexX: number; apexZ: number }
@@ -45,17 +45,32 @@ const WIN = 150       // delta-T 投影的滑動視窗（±幀）
 const SMOOTH_W = 9        // 偵測彎道前，速度平滑視窗（幀）
 const ZZ_DELTA = 14      // zigzag 轉折最小落差（km/h）：濾掉沒怎麼減速的小擺動
 const CORNER_MIN_DROP = 8 // 彎道進/出兩側都至少要降這麼多 km/h：濾掉起終點直線上的假谷
+// 第二條偵測：用「各圈平均橫向 G」補抓幾乎不收油的高速彎（速度沒谷、zigzag 看不到）。
+// 橫向 G 是直接量測（不像座標曲率要兩次微分），各圈平均後很穩，高速彎仍是明顯的峰。
+const LATG_SMOOTH = 15    // 橫向 G 平滑視窗（點）
+const LATG_MIN = 14      // 認定為彎的最小平均橫向 G（m/s²，≈ 1.4g；直線約 <8，分得很開）
+const LATG_EXIT = 0.5    // 由 apex 往兩側展開到「G 掉到 LATG_MIN×此值」當進/出彎邊界
+const CORNER_SEP = 70    // 高速彎 apex 距任何既有彎 apex 這麼近就當同一彎，不重複加（公尺）
+const OUTLIER_MUL = 1.5  // 圈速 > 最快圈×此倍數視為壞圈（衝出/重置），不納入平均
 
 function dist2(ax: number, az: number, bx: number, bz: number): number {
   const dx = ax - bx, dz = az - bz
   return dx * dx + dz * dz
 }
 
-// 找真正的起跑/終點線：DistanceTraveled 由負穿到 0 的那一幀位置。
-// 找不到（自由行駛沒有 race 起點）就退而用第一個明顯在動的幀。
+// 找真正的起跑/終點線。優先序：
+//  1. DistanceTraveled 由負穿到 0（待命區→起跑線，正式起跑那份）
+//  2. DistanceTraveled 驟降重置回 ~0（從 out-lap 中途才開始錄、沒有負值那段；
+//     每圈過起終點線 DT 會歸零，重置點與負穿 0 是同一條線）
+//  3. 都沒有（自由行駛）就退而用第一個明顯在動的幀
 export function findStartPoint(frames: Telemetry[]): StartPoint | null {
   for (let i = 1; i < frames.length; i++) {
     if (frames[i - 1].DistanceTraveled < 0 && frames[i].DistanceTraveled >= 0) {
+      return { x: frames[i].PositionX, z: frames[i].PositionZ, frame: i }
+    }
+  }
+  for (let i = 1; i < frames.length; i++) {
+    if (frames[i].DistanceTraveled < frames[i - 1].DistanceTraveled - 100 && frames[i].DistanceTraveled < 100) {
       return { x: frames[i].PositionX, z: frames[i].PositionZ, frame: i }
     }
   }
@@ -146,14 +161,23 @@ export function projectLap(frames: Telemetry[], ref: RefLine, lap: Lap): Sample[
 export function buildTrackRef(frames: Telemetry[], laps: Lap[], baseLapIdx: number): TrackRef {
   const ref = buildRef(frames, laps[baseLapIdx])
   const N = ref.x.length
-  const sum = new Float64Array(N), cnt = new Float64Array(N)
+  // 壞圈（衝出/重置，圈速遠慢於最快圈）不納入平均，免得汙染速度/橫向 G 曲線
+  const fastestMs = Math.min(...laps.map((l) => l.timeMs))
+  const sum = new Float64Array(N), cnt = new Float64Array(N), gsum = new Float64Array(N)
   for (let li = 0; li < laps.length; li++) {
-    for (const s of projectLap(frames, ref, laps[li])) { sum[s.ri] += s.speedKmh; cnt[s.ri]++ }
+    if (laps[li].timeMs > fastestMs * OUTLIER_MUL) continue
+    for (const s of projectLap(frames, ref, laps[li])) {
+      sum[s.ri] += s.speedKmh; cnt[s.ri]++
+      gsum[s.ri] += Math.abs(frames[s.frame].AccelerationX)
+    }
   }
   const base = laps[baseLapIdx].startFrame
-  const avg: number[] = new Array(N)
-  for (let i = 0; i < N; i++) avg[i] = cnt[i] > 0 ? sum[i] / cnt[i] : frames[base + i].SpeedMps * 3.6
-  return { ref, avgSpeedKmh: avg }
+  const avg: number[] = new Array(N), avgG: number[] = new Array(N)
+  for (let i = 0; i < N; i++) {
+    avg[i] = cnt[i] > 0 ? sum[i] / cnt[i] : frames[base + i].SpeedMps * 3.6
+    avgG[i] = cnt[i] > 0 ? gsum[i] / cnt[i] : Math.abs(frames[base + i].AccelerationX)
+  }
+  return { ref, avgSpeedKmh: avg, avgLatG: avgG }
 }
 
 // delta-T：deltaMs > 0 = 比參考圈慢
@@ -171,10 +195,18 @@ function movavg(v: number[], w: number): number[] {
   return out
 }
 
+// 彎的轉向（L/R）：取基準圈在這段的橫向加速度總和符號
+function cornerDir(frames: Telemetry[], baseLap: Lap, lo: number, hi: number): 'L' | 'R' {
+  let lat = 0
+  for (let i = baseLap.startFrame + lo; i <= baseLap.startFrame + hi; i++) lat += frames[i].AccelerationX
+  return lat > 0 ? 'L' : 'R'
+}
+
 // 在固定賽道參考上偵測彎道：平滑（多圈平均）速度後用 zigzag 抓交替峰谷，
-// 每個「前後都有速度峰」的谷 = 一個彎。彎的方向/座標取基準圈(baseLap)，整組彎位置固定，
-// 所有圈共用，不隨選哪圈當參考而變動。speedKmh 為各站平均速度（長度 = ref.x.length）。
-export function detectCorners(frames: Telemetry[], ref: RefLine, baseLap: Lap, speedKmh: number[]): Corner[] {
+// 每個「前後都有速度峰」的谷 = 一個彎（慢彎，順便能量煞車/收油點）。
+// 再用「各圈平均橫向 G」的峰補抓幾乎不收油的高速彎（速度沒谷）。兩組合併、依距離 s 重新編號。
+// 彎的方向/座標取基準圈(baseLap)，整組彎位置固定，所有圈共用，不隨選哪圈當參考而變動。
+export function detectCorners(frames: Telemetry[], ref: RefLine, baseLap: Lap, speedKmh: number[], latG: number[]): Corner[] {
   const n = ref.x.length
   const sm = movavg(speedKmh, SMOOTH_W)
 
@@ -202,15 +234,37 @@ export function detectCorners(frames: Telemetry[], ref: RefLine, baseLap: Lap, s
     const ai = ext[k].i
     // 兩側都要有實際減速，濾掉起點直線上的假谷（apex≈圈頭速度）
     if (Math.min(sm[lp] - sm[ai], sm[rp] - sm[ai]) < CORNER_MIN_DROP) continue
-    let lat = 0
-    for (let i = baseLap.startFrame + lp; i <= baseLap.startFrame + rp; i++) lat += frames[i].AccelerationX
     corners.push({
-      num: corners.length + 1,
-      dir: lat > 0 ? 'L' : 'R',
+      num: 0, dir: cornerDir(frames, baseLap, lp, rp),
       sEnter: ref.s[lp], sApex: ref.s[ai], sExit: ref.s[rp],
       apexX: frames[baseLap.startFrame + ai].PositionX, apexZ: frames[baseLap.startFrame + ai].PositionZ,
     })
   }
+
+  // 第二條：平均橫向 G 的峰補抓高速彎（速度沒谷、上面抓不到）。apex = G 最大點。
+  const g = movavg(latG, LATG_SMOOTH)
+  const floor = LATG_MIN * LATG_EXIT
+  for (let i = 2; i < n - 2; i++) {
+    if (g[i] < LATG_MIN) continue
+    if (g[i] < g[i - 1] || g[i] < g[i + 1] || g[i] <= g[i - 2] || g[i] <= g[i + 2]) continue  // 局部 G 高峰 = apex
+    const sA = ref.s[i]
+    // 距任何既有彎 apex 太近就當同一彎，不重複加
+    if (corners.some((c) => Math.abs(sA - c.sApex) < CORNER_SEP)) { i += 30; continue }
+    // 由 apex 往兩側展開到 G 掉下門檻，當進/出彎邊界
+    let lo = i, hi = i
+    while (lo > 0 && g[lo] > floor) lo--
+    while (hi < n - 1 && g[hi] > floor) hi++
+    corners.push({
+      num: 0, dir: cornerDir(frames, baseLap, lo, hi),
+      sEnter: ref.s[lo], sApex: sA, sExit: ref.s[hi],
+      apexX: frames[baseLap.startFrame + i].PositionX, apexZ: frames[baseLap.startFrame + i].PositionZ,
+    })
+    i += 30   // 同一彎其餘 G 高峰跳過
+  }
+
+  // 依沿賽道距離排序、重新編號（T1、T2…）
+  corners.sort((p, q) => p.sApex - q.sApex)
+  corners.forEach((c, idx) => { c.num = idx + 1 })
   return corners
 }
 

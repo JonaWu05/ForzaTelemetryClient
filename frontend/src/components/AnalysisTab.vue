@@ -24,6 +24,8 @@ const EN = {
   understeerTag: 'understeer', oversteerTag: 'oversteer', neutralTag: 'neutral',
   potential: 'POTENTIAL  ·  best sectors stitched', theoretical: 'Optimal', actualBest: 'best', gain: 'gain',
   secBest: 'Best', secFrom: 'lap', secSpread: 'Spread',
+  loadB: '+ Tune B', clearB: 'clear B', abFaster: 'faster', abSlower: 'slower',
+  swapHint: 'Swap which car is the reference', use: 'USE',
 }
 const ZH: typeof EN = {
   load: '載入錄製檔', empty: '載入一個錄製檔開始分析圈速',
@@ -40,6 +42,8 @@ const ZH: typeof EN = {
   understeerTag: '偏推頭', oversteerTag: '偏甩尾', neutralTag: '中性',
   potential: '潛力  ·  各段最佳拼成理論最速圈', theoretical: '理論最速', actualBest: '實際最快', gain: '可省',
   secBest: '最佳', secFrom: '來自', secSpread: '離散',
+  loadB: '+ 調車後 B', clearB: '清除 B', abFaster: '更快', abSlower: '更慢',
+  swapHint: '交換哪台車當參考', use: '選用',
 }
 const L = computed(() => locale.value === 'en' ? EN : ZH)
 
@@ -48,15 +52,48 @@ const carName = ref('')
 const frames = ref<Telemetry[]>([])
 const result = ref<AnalysisResult | null>(null)
 const refIdx = ref(-1)   // laps[] 索引：參考圈（預設最快圈）
-const cmpIdx = ref(-1)   // laps[] 索引：比較圈（預設最慢圈）
+const cmpIdx = ref(-1)   // laps[] 索引：比較圈（A 檔內，預設最慢圈）
 
-const refLap = computed<Lap | null>(() => refIdx.value >= 0 ? laps.value[refIdx.value] ?? null : null)
-const cmpLap = computed<Lap | null>(() => cmpIdx.value >= 0 ? laps.value[cmpIdx.value] ?? null : null)
+// A/B 調車對比：B = 第二份檔（調車後），投影到 A 的賽道參考線上比
+const framesB = ref<Telemetry[]>([])
+const resultB = ref<AnalysisResult | null>(null)
+const fileNameB = ref('')
+const bLapIdx = ref(-1)   // lapsB[] 索引（預設 B 的最快圈）
+const lapsB = computed(() => resultB.value?.laps ?? [])
+const abMode = computed(() => framesB.value.length > 0 && lapsB.value.length > 0)
+
+const abSwap = ref(false)   // A/B 模式：true = 改用 B 當參考、A 當比較
+
+// 參考側 frames/lap：A/B 模式交換後來自 B，否則為 A 內選定的參考圈
+const refFrames = computed(() => (abMode.value && abSwap.value) ? framesB.value : frames.value)
+const refLap = computed<Lap | null>(() =>
+  (abMode.value && abSwap.value)
+    ? (lapsB.value[bLapIdx.value] ?? null)
+    : (refIdx.value >= 0 ? laps.value[refIdx.value] ?? null : null))
+// 比較側 frames/lap：A/B 模式預設 B（交換後變 A）；單檔模式取 A 內的 cmp 圈
+const cmpFrames = computed(() => {
+  if (!abMode.value) return frames.value
+  return abSwap.value ? frames.value : framesB.value
+})
+const cmpLap = computed<Lap | null>(() => {
+  if (!abMode.value) return cmpIdx.value >= 0 ? laps.value[cmpIdx.value] ?? null : null
+  return abSwap.value ? (laps.value[refIdx.value] ?? null) : (lapsB.value[bLapIdx.value] ?? null)
+})
 
 const laps = computed(() => result.value?.laps ?? [])
 const fastestMs = computed(() => {
   const f = result.value?.fastestLap ?? -1
   return f >= 0 ? laps.value[f].timeMs : 0
+})
+
+// 圈速表：A/B 模式用兩個可折疊群組（A 檔 / B 檔），選圈唯一入口
+const openA = ref(true)
+const openB = ref(true)
+const fastestIdxA = computed(() => result.value?.fastestLap ?? -1)
+const fastestIdxB = computed(() => resultB.value?.fastestLap ?? -1)
+const fastestMsB = computed(() => {
+  const f = fastestIdxB.value
+  return f >= 0 ? lapsB.value[f]?.timeMs ?? 0 : 0
 })
 
 async function loadFile() {
@@ -79,6 +116,26 @@ async function loadFile() {
   cmpIdx.value = slow >= 0 ? slow : r.fastestLap
 }
 
+// 載入 B 檔（調車後），取其最快圈當比較對象
+async function loadFileB() {
+  const go = (window as any).go
+  if (!go?.main?.App) return
+  const path: string = await go.main.App.OpenRecordingDialog('')
+  if (!path) return
+  const raw: any[] = await go.main.App.LoadRecording(path)
+  if (!raw?.length) return
+  framesB.value = raw as Telemetry[]
+  fileNameB.value = path.split(/[\\/]/).pop() ?? path
+  const r = analyze(framesB.value)
+  resultB.value = r
+  bLapIdx.value = r.fastestLap
+  abSwap.value = false   // 載入新 B 預設 A 當參考
+}
+function clearB() {
+  framesB.value = []; resultB.value = null; fileNameB.value = ''; bLapIdx.value = -1; abSwap.value = false
+  openA.value = true; openB.value = true
+}
+
 
 // ── 固定賽道參考 / 投影 / delta-T / 逐彎 ─────────────────────────────────────
 // 幾何基準固定用最快圈、速度取各圈平均 → 彎道偵測穩定，不隨 ref/cmp 改變。
@@ -89,12 +146,12 @@ const trackRef = computed(() =>
 const refLine = computed(() => trackRef.value?.ref ?? null)
 
 const corners = computed<Corner[]>(() =>
-  trackRef.value ? detectCorners(frames.value, trackRef.value.ref, laps.value[baseLapIdx.value], trackRef.value.avgSpeedKmh) : [])
+  trackRef.value ? detectCorners(frames.value, trackRef.value.ref, laps.value[baseLapIdx.value], trackRef.value.avgSpeedKmh, trackRef.value.avgLatG) : [])
 
 const refSamples = computed<Sample[]>(() =>
-  refLine.value && refIdx.value >= 0 ? projectLap(frames.value, refLine.value, laps.value[refIdx.value]) : [])
+  refLine.value && refLap.value ? projectLap(refFrames.value, refLine.value, refLap.value) : [])
 const cmpSamples = computed<Sample[]>(() =>
-  refLine.value && cmpIdx.value >= 0 ? projectLap(frames.value, refLine.value, laps.value[cmpIdx.value]) : [])
+  refLine.value && cmpLap.value ? projectLap(cmpFrames.value, refLine.value, cmpLap.value) : [])
 
 // 參考圈在每個基準站的時間（支援 ref 不是最快圈時也能正確算 delta-T）
 const refStationTime = computed<Float64Array | null>(() => {
@@ -140,7 +197,7 @@ interface CornerRow {
 }
 const cornerRows = computed<CornerRow[]>(() => {
   const rs = refSamples.value, cs = cmpSamples.value
-  const hasCmp = cs.length > 0 && cmpIdx.value !== refIdx.value
+  const hasCmp = cs.length > 0 && (abMode.value || cmpIdx.value !== refIdx.value)
   return corners.value.map((c) => {
     const rm = cornerMetrics(rs, c)
     const cm = cs.length ? cornerMetrics(cs, c) : null
@@ -151,8 +208,8 @@ const cornerRows = computed<CornerRow[]>(() => {
     let brakeDeltaM: number | null = null, throttleDeltaM: number | null = null
     const causes: Cause[] = []
     if (hasCmp) {
-      const ri = cornerInput(frames.value, rs, c)
-      const ci = cornerInput(frames.value, cs, c)
+      const ri = cornerInput(refFrames.value, rs, c)
+      const ci = cornerInput(cmpFrames.value, cs, c)
       if (ri.brakeS != null && ci.brakeS != null) brakeDeltaM = ci.brakeS - ri.brakeS
       if (ri.throttleS != null && ci.throttleS != null) throttleDeltaM = ci.throttleS - ri.throttleS
       // 只在這個彎確實掉時間時才標原因
@@ -180,7 +237,7 @@ const worstCorner = computed(() => {
 
 // C：比較圈的車輛狀態（胎溫 / 觸底 / 轉向傾向）
 const vehicle = computed<VehicleSummary | null>(() =>
-  cmpLap.value ? vehicleSummary(frames.value, cmpLap.value) : null)
+  cmpLap.value ? vehicleSummary(cmpFrames.value, cmpLap.value) : null)
 
 // 理論最速圈 + 一致性（各段取所有圈最快拼起來）
 const optimal = computed<OptimalResult | null>(() =>
@@ -302,7 +359,7 @@ function drawDelta() {
 
 // 走線圖改用 Leaflet 元件（AnalysisMap）；這裡只負責 delta-T 畫布
 function redraw() { nextTick(drawDelta) }
-watch([deltaPts, refIdx, cmpIdx], redraw)
+watch([deltaPts, refIdx, cmpIdx, bLapIdx, abSwap], redraw)
 
 // delta-T 畫布在載入檔後才掛載，故用 watch 在它出現時才接 ResizeObserver，
 // 否則放大視窗時 canvas 不會重繪、底圖被拉伸而模糊。
@@ -324,7 +381,18 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
       <button class="load-btn" @click="loadFile">📂 {{ L.load }}</button>
       <span v-if="fileName" class="file-info mono">{{ fileName }}</span>
       <span v-if="carName" class="car-info">{{ carName }}</span>
-      <span v-if="laps.length" class="hint dim">{{ L.pickRef }} · {{ L.pickCmp }}</span>
+      <!-- A/B 調車對比：載入第二份檔 -->
+      <template v-if="laps.length">
+        <button v-if="!abMode" class="load-btn b-btn" @click="loadFileB">{{ L.loadB }}</button>
+        <span v-else class="b-chip mono">
+          <span class="b-tag">B</span>{{ fileNameB }}
+          <button class="b-clear" @click="clearB" :title="L.clearB">✕</button>
+        </span>
+        <button v-if="abMode" class="swap-btn mono" @click="abSwap = !abSwap" :title="L.swapHint">
+          ⇄ {{ L.ref }} = {{ abSwap ? 'B' : 'A' }}
+        </button>
+      </template>
+      <span v-if="laps.length && !abMode" class="hint dim">{{ L.pickRef }} · {{ L.pickCmp }}</span>
     </div>
 
     <!-- 空狀態 -->
@@ -333,25 +401,80 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 
     <!-- 主內容 -->
     <div v-else class="grid">
-      <!-- 圈速表 -->
+      <!-- 圈速表（選圈唯一入口） -->
       <div class="panel lap-panel">
         <div class="panel-title">{{ L.laps }}</div>
         <div class="lap-table">
           <div class="lap-head mono">
-            <span>{{ L.lap }}</span><span>{{ L.time }}</span><span>{{ L.gap }}</span><span class="rc-head">R / C</span>
+            <span>{{ L.lap }}</span><span>{{ L.time }}</span><span>{{ L.gap }}</span>
+            <span class="rc-head">{{ abMode ? L.use : 'R / C' }}</span>
           </div>
-          <div v-for="(lap, i) in laps" :key="i"
-            :class="['lap-row mono', { fastest: i === result!.fastestLap, isref: i === refIdx, iscmp: i === cmpIdx }]">
-            <span class="lap-num">{{ lap.num }}</span>
-            <span>{{ fmtLap(lap.timeMs) }}</span>
-            <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
-              {{ i === result!.fastestLap ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
-            </span>
-            <span class="rc">
-              <button :class="['rc-btn', 'r', { on: i === refIdx }]" :title="L.ref" @click="refIdx = i">R</button>
-              <button :class="['rc-btn', 'c', { on: i === cmpIdx }]" :title="L.cmp" @click="cmpIdx = i">C</button>
-            </span>
-          </div>
+
+          <!-- 單檔模式：一份清單，R/C 兩鈕 -->
+          <template v-if="!abMode">
+            <div v-for="(lap, i) in laps" :key="i"
+              :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx, iscmp: i === cmpIdx }]">
+              <span class="lap-num">{{ lap.num }}</span>
+              <span>{{ fmtLap(lap.timeMs) }}</span>
+              <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
+                {{ i === fastestIdxA ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
+              </span>
+              <span class="rc">
+                <button :class="['rc-btn', 'r', { on: i === refIdx }]" :title="L.ref" @click="refIdx = i">R</button>
+                <button :class="['rc-btn', 'c', { on: i === cmpIdx }]" :title="L.cmp" @click="cmpIdx = i">C</button>
+              </span>
+            </div>
+          </template>
+
+          <!-- A/B 模式：A 檔 / B 檔兩個可折疊群組 -->
+          <template v-else>
+            <!-- A 群組 -->
+            <div class="lap-group">
+              <button class="grp-head" @click="openA = !openA">
+                <span class="caret">{{ openA ? '▾' : '▸' }}</span>
+                <span class="grp-tag a">A</span>
+                <span class="grp-role" :class="!abSwap ? 'role-r' : 'role-c'">{{ !abSwap ? L.ref : L.cmp }}</span>
+                <span class="grp-name dim">{{ carName }}</span>
+              </button>
+              <template v-if="openA">
+                <div v-for="(lap, i) in laps" :key="'a' + i"
+                  :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx && !abSwap, iscmp: i === refIdx && abSwap }]">
+                  <span class="lap-num">{{ lap.num }}</span>
+                  <span>{{ fmtLap(lap.timeMs) }}</span>
+                  <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
+                    {{ i === fastestIdxA ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
+                  </span>
+                  <span class="rc">
+                    <button :class="['rc-btn', 'use', !abSwap ? 'r' : 'c', { on: i === refIdx }]"
+                      :title="!abSwap ? L.ref : L.cmp" @click="refIdx = i">{{ i === refIdx ? (!abSwap ? 'R' : 'C') : '·' }}</button>
+                  </span>
+                </div>
+              </template>
+            </div>
+            <!-- B 群組 -->
+            <div class="lap-group">
+              <button class="grp-head" @click="openB = !openB">
+                <span class="caret">{{ openB ? '▾' : '▸' }}</span>
+                <span class="grp-tag b">B</span>
+                <span class="grp-role" :class="abSwap ? 'role-r' : 'role-c'">{{ abSwap ? L.ref : L.cmp }}</span>
+                <span class="grp-name dim">{{ fileNameB }}</span>
+              </button>
+              <template v-if="openB">
+                <div v-for="(lap, i) in lapsB" :key="'b' + i"
+                  :class="['lap-row mono', { fastest: i === fastestIdxB, isref: i === bLapIdx && abSwap, iscmp: i === bLapIdx && !abSwap }]">
+                  <span class="lap-num">{{ lap.num }}</span>
+                  <span>{{ fmtLap(lap.timeMs) }}</span>
+                  <span :class="lap.timeMs - fastestMsB > 1 ? 'gap-pos' : 'gap-ok'">
+                    {{ i === fastestIdxB ? '—' : '+' + ((lap.timeMs - fastestMsB) / 1000).toFixed(3) }}
+                  </span>
+                  <span class="rc">
+                    <button :class="['rc-btn', 'use', abSwap ? 'r' : 'c', { on: i === bLapIdx }]"
+                      :title="abSwap ? L.ref : L.cmp" @click="bLapIdx = i">{{ i === bLapIdx ? (abSwap ? 'R' : 'C') : '·' }}</button>
+                  </span>
+                </div>
+              </template>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -359,18 +482,13 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
       <div class="panel map-panel">
         <div class="panel-title map-title">
           <span>{{ L.map }}</span>
-          <span class="map-ctrls">
-            <select class="lap-sel sel-ref" :value="refIdx"
-              @change="refIdx = +($event.target as HTMLSelectElement).value">
-              <option v-for="(lap, i) in laps" :key="i" :value="i">{{ L.ref }} · L{{ lap.num }} {{ fmtLap(lap.timeMs) }}</option>
-            </select>
-            <select class="lap-sel sel-cmp" :value="cmpIdx"
-              @change="cmpIdx = +($event.target as HTMLSelectElement).value">
-              <option v-for="(lap, i) in laps" :key="i" :value="i">{{ L.cmp }} · L{{ lap.num }} {{ fmtLap(lap.timeMs) }}</option>
-            </select>
+          <!-- 走線顏色圖例（選圈在左邊圈速表） -->
+          <span v-if="refLap || cmpLap" class="map-legend mono">
+            <span class="lg"><span class="sw" :style="{ background: THEME.info }"></span>{{ L.ref }}<template v-if="abMode"> · {{ abSwap ? 'B' : 'A' }}</template></span>
+            <span class="lg"><span class="sw" :style="{ background: THEME.warn }"></span>{{ L.cmp }}<template v-if="abMode"> · {{ abSwap ? 'A' : 'B' }}</template></span>
           </span>
         </div>
-        <AnalysisMap :frames="frames" :ref-lap="refLap" :cmp-lap="cmpLap" :corners="corners" :start="result?.start ?? null" />
+        <AnalysisMap :frames="refFrames" :ref-lap="refLap" :cmp-lap="cmpLap" :cmp-frames="cmpFrames" :corners="corners" :start="result?.start ?? null" />
       </div>
 
       <!-- 右側分析欄：可捲動，之後新增的分析往這裡疊 -->
@@ -378,7 +496,14 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
         <!-- delta-T -->
         <div class="panel chart-panel">
           <div class="panel-title">{{ L.delta }}
-            <span class="legend"><span class="sw" :style="{ background: THEME.warn }"></span>{{ L.slower }} ↑ / {{ L.faster }} ↓</span>
+            <span v-if="abMode && refLap && cmpLap" class="ab-sum mono">
+              {{ abSwap ? 'B' : 'A' }} {{ fmtLap(refLap.timeMs) }} → {{ abSwap ? 'A' : 'B' }} {{ fmtLap(cmpLap.timeMs) }}
+              <b :class="cmpLap.timeMs - refLap.timeMs <= 0 ? 'gap-neg' : 'gap-pos'">
+                {{ cmpLap.timeMs - refLap.timeMs <= 0 ? '' : '+' }}{{ ((cmpLap.timeMs - refLap.timeMs) / 1000).toFixed(2) }}s
+                {{ cmpLap.timeMs - refLap.timeMs <= 0 ? L.abFaster : L.abSlower }}
+              </b>
+            </span>
+            <span v-else class="legend"><span class="sw" :style="{ background: THEME.warn }"></span>{{ L.slower }} ↑ / {{ L.faster }} ↓</span>
           </div>
           <canvas ref="deltaCanvas" class="cv"></canvas>
         </div>
@@ -475,6 +600,19 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 .car-info { font-size: 11px; font-weight: 700; color: var(--c-text-primary); }
 .hint { font-size: 10px; margin-left: auto; }
 
+/* A/B 調車對比 */
+.b-btn { font-size: 11px; padding: 5px 10px; }
+.b-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--c-text-secondary);
+  background: rgba(255,165,2,0.1); border: 1px solid rgba(255,165,2,0.35); border-radius: 6px; padding: 3px 4px 3px 8px; }
+.b-tag { font-weight: 900; color: var(--c-warn); margin-right: 2px; }
+.b-clear { background: transparent; border: none; color: var(--c-text-muted); cursor: pointer; font-size: 11px; padding: 0 4px; }
+.b-clear:hover { color: var(--c-danger); }
+.swap-btn { font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  background: var(--c-bg-deep); color: var(--c-text-secondary); border: 1px solid var(--c-border-strong); letter-spacing: 0; }
+.swap-btn:hover { color: var(--c-accent); border-color: rgba(var(--c-accent-rgb), 0.4); }
+.ab-sum { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--c-text-secondary); margin-left: 10px; }
+.ab-sum b { margin-left: 4px; }
+
 .placeholder { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; }
 
 /* 三欄：圈速表 | 大地圖（主視覺）| 右側可捲動分析欄 */
@@ -486,6 +624,22 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 }
 .lap-panel { grid-area: laps; display: flex; flex-direction: column; min-height: 0; }
 .map-panel { grid-area: map; display: flex; flex-direction: column; min-height: 0; }
+/* 圈速表 A/B 可折疊群組 */
+.lap-group { border-bottom: 1px solid var(--c-border); }
+.grp-head {
+  width: 100%; display: flex; align-items: center; gap: 6px; padding: 5px 6px; cursor: pointer;
+  background: var(--c-bg-deep); border: none; color: var(--c-text-secondary);
+  font-size: 11px; font-family: 'Consolas', monospace; position: sticky; top: 18px; z-index: 1;
+}
+.grp-head:hover { background: var(--c-border); }
+.caret { color: var(--c-text-muted); font-size: 10px; width: 10px; }
+.grp-tag { font-weight: 900; width: 14px; text-align: center; }
+.grp-tag.a { color: var(--c-info); }
+.grp-tag.b { color: var(--c-warn); }
+.grp-role { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; letter-spacing: 1px; }
+.grp-role.role-r { color: var(--c-info); background: rgba(96,165,250,0.15); }
+.grp-role.role-c { color: var(--c-warn); background: rgba(255,165,2,0.15); }
+.grp-name { margin-left: auto; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
 
 /* 右側分析欄：垂直堆疊、整欄可捲動，新分析往下加即可 */
 .side { grid-area: side; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
@@ -524,16 +678,11 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 .legend { font-size: 9px; font-weight: 400; letter-spacing: 0; color: var(--c-dim); margin-left: 10px; display: inline-flex; align-items: center; gap: 4px; }
 .sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 
-/* 路線圖控制列 */
+/* 路線圖標題列 + 走線顏色圖例 */
 .map-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.map-ctrls { display: flex; align-items: center; gap: 6px; }
-.lap-sel {
-  background: var(--c-bg-deep); color: var(--c-text-primary); border: 1px solid var(--c-border);
-  font-size: 10px; font-family: 'Consolas', monospace; padding: 2px 4px; border-radius: 4px; cursor: pointer;
-  letter-spacing: 0; font-weight: 400;
-}
-.sel-ref { border-left: 2px solid var(--c-info); }
-.sel-cmp { border-left: 2px solid var(--c-warn); }
+.map-legend { display: inline-flex; align-items: center; gap: 12px; font-size: 10px; font-weight: 400; letter-spacing: 0; color: var(--c-text-secondary); }
+.map-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
+.map-legend .sw { width: 14px; height: 3px; border-radius: 2px; }
 
 /* 逐彎分析表 */
 .corner-empty { padding: 8px; font-size: 12px; }

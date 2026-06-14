@@ -13,6 +13,7 @@ const props = defineProps<{
   frames: Telemetry[]
   refLap: Lap | null
   cmpLap: Lap | null
+  cmpFrames?: Telemetry[]   // 比較線的 frames（A/B 對比時來自另一份檔；預設同 frames）
   corners: Corner[]
   start: { x: number; z: number } | null
 }>()
@@ -23,10 +24,10 @@ let overlay: L.LayerGroup | null = null
 let ro: ResizeObserver | null = null
 let fittedKey = ''   // 已 fit 過的賽道（refLap）識別字，避免每次換 cmp 都重置視角
 
-function lapLatLngs(lap: Lap): L.LatLng[] {
+function lapLatLngs(fr: Telemetry[], lap: Lap): L.LatLng[] {
   const out: L.LatLng[] = []
   for (let i = lap.startFrame; i <= lap.endFrame; i++) {
-    const f = props.frames[i]
+    const f = fr[i]
     out.push(gameToLatLng(f.PositionX, f.PositionZ))
   }
   return out
@@ -36,10 +37,11 @@ function redraw() {
   if (!map || !overlay) return
   overlay.clearLayers()
   const { refLap, cmpLap, corners, start } = props
+  const cmpFr = props.cmpFrames ?? props.frames
 
   // 兩條線同寬；先全部畫深色 halo（墊在底下，壓在地圖上才不會糊），再畫彩色線
-  const refPts = refLap ? lapLatLngs(refLap) : null
-  const cmpPts = cmpLap ? lapLatLngs(cmpLap) : null
+  const refPts = refLap ? lapLatLngs(props.frames, refLap) : null
+  const cmpPts = cmpLap ? lapLatLngs(cmpFr, cmpLap) : null
   const HALO = { color: '#0a0d11', weight: 6, opacity: 0.55 }
   if (refPts) L.polyline(refPts, HALO).addTo(overlay)
   if (cmpPts) L.polyline(cmpPts, HALO).addTo(overlay)
@@ -50,7 +52,7 @@ function redraw() {
   // 比較圈煞車點（紅，白邊以便在橙線上分辨）
   if (cmpLap) {
     for (let i = cmpLap.startFrame; i <= cmpLap.endFrame; i++) {
-      const f = props.frames[i]
+      const f = cmpFr[i]
       if (f.Brake > 40) {
         L.circleMarker(gameToLatLng(f.PositionX, f.PositionZ),
           { radius: 2.6, color: '#fff', weight: 0.6, fillColor: THEME.danger, fillOpacity: 1 }).addTo(overlay)
@@ -70,12 +72,11 @@ function redraw() {
       { radius: 5, color: THEME.gold, weight: 2, fillColor: THEME.gold, fillOpacity: 0.5 }).addTo(overlay)
   }
 
-  // 只在賽道（refLap）改變時自動 fit，換 cmp 不重置視角
-  const fitLap = refLap ?? cmpLap
-  if (fitLap) {
-    const key = `${fitLap.startFrame}-${fitLap.endFrame}`
+  // 只在賽道（refLap）改變時自動 fit，換 cmp 不重置視角（fit 一律用 A 的 refLap）
+  if (refLap) {
+    const key = `${refLap.startFrame}-${refLap.endFrame}`
     if (key !== fittedKey) {
-      const b = L.latLngBounds(lapLatLngs(fitLap))
+      const b = L.latLngBounds(lapLatLngs(props.frames, refLap))
       if (b.isValid()) map.fitBounds(b, { padding: [24, 24] })
       fittedKey = key
     }
@@ -83,9 +84,8 @@ function redraw() {
 }
 
 function recenter() {
-  const fitLap = props.refLap ?? props.cmpLap
-  if (!map || !fitLap) return
-  const b = L.latLngBounds(lapLatLngs(fitLap))
+  if (!map || !props.refLap) return
+  const b = L.latLngBounds(lapLatLngs(props.frames, props.refLap))
   if (b.isValid()) map.fitBounds(b, { padding: [24, 24] })
 }
 
@@ -122,7 +122,7 @@ onUnmounted(() => {
   map?.remove(); map = null; overlay = null
 })
 
-watch(() => [props.frames, props.refLap, props.cmpLap, props.corners], () => nextTick(redraw), { deep: false })
+watch(() => [props.frames, props.refLap, props.cmpLap, props.cmpFrames, props.corners], () => nextTick(redraw), { deep: false })
 </script>
 
 <template>
