@@ -1,12 +1,14 @@
 // 分析分頁：載入一個 replay 檔，幾何切圈 → 圈速表 + 最快圈 vs 比較圈 delta-T + 走線/煞車點疊圖
 <script lang="ts" setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import type { Telemetry } from '../types/telemetry'
-import { getVehicleName } from '../data/carOrdinals'
+import type { Telemetry } from '../../types/telemetry'
+import { getVehicleName } from '../../data/carOrdinals'
 import { analyze, buildTrackRef, projectLap, detectCorners, cornerMetrics, cornerInput, vehicleSummary, optimalLap, fmtLap,
-  type AnalysisResult, type DeltaPoint, type Corner, type Sample, type Lap, type VehicleSummary, type OptimalResult } from '../composables/useAnalysis'
-import { locale } from '../composables/useI18n'
-import { THEME } from '../theme'
+  applyProfile, buildProfile, lapLength,
+  type AnalysisResult, type DeltaPoint, type Corner, type Sample, type Lap, type VehicleSummary, type OptimalResult, type TrackProfile } from '../../composables/analysis/useAnalysis'
+import { trackProfiles, officialProfiles, allProfiles, isOfficial, saveProfile, deleteProfile } from '../../composables/analysis/trackProfiles'
+import { locale } from '../../composables/useI18n'
+import { THEME } from '../../theme'
 import AnalysisMap from './AnalysisMap.vue'
 
 const EN = {
@@ -26,6 +28,9 @@ const EN = {
   secBest: 'Best', secFrom: 'lap', secSpread: 'Spread',
   loadB: '+ Tune B', clearB: 'clear B', abFaster: 'faster', abSlower: 'slower',
   swapHint: 'Swap which car is the reference', use: 'USE',
+  freeDetect: 'Auto-detect', saveTrack: '🔒 Save as track', trackName: 'Track name…',
+  save: 'Save', cancel: 'Cancel', delTrack: 'Delete this track profile?',
+  official: 'Official', mine: 'Mine',
 }
 const ZH: typeof EN = {
   load: '載入錄製檔', empty: '載入一個錄製檔開始分析圈速',
@@ -44,6 +49,9 @@ const ZH: typeof EN = {
   secBest: '最佳', secFrom: '來自', secSpread: '離散',
   loadB: '+ 調車後 B', clearB: '清除 B', abFaster: '更快', abSlower: '更慢',
   swapHint: '交換哪台車當參考', use: '選用',
+  freeDetect: '自由偵測', saveTrack: '🔒 存成賽道', trackName: '賽道名稱…',
+  save: '儲存', cancel: '取消', delTrack: '刪除這個賽道設定檔?',
+  official: '官方', mine: '我的',
 }
 const L = computed(() => locale.value === 'en' ? EN : ZH)
 
@@ -145,8 +153,34 @@ const trackRef = computed(() =>
   result.value && baseLapIdx.value >= 0 ? buildTrackRef(frames.value, laps.value, baseLapIdx.value) : null)
 const refLine = computed(() => trackRef.value?.ref ?? null)
 
-const corners = computed<Corner[]>(() =>
-  trackRef.value ? detectCorners(frames.value, trackRef.value.ref, laps.value[baseLapIdx.value], trackRef.value.avgSpeedKmh, trackRef.value.avgLatG) : [])
+// 賽道鎖定：選了設定檔就套它的固定彎（DT 對位），否則走自由偵測
+const activeProfileName = ref('')   // '' = 自由偵測
+const activeProfile = computed<TrackProfile | null>(() =>
+  activeProfileName.value ? allProfiles.value.find((p) => p.name === activeProfileName.value) ?? null : null)
+
+const corners = computed<Corner[]>(() => {
+  const tr = trackRef.value
+  if (!tr) return []
+  if (activeProfile.value) return applyProfile(tr.ref, activeProfile.value)
+  return detectCorners(frames.value, tr.ref, laps.value[baseLapIdx.value], tr.avgSpeedKmh, tr.avgLatG)
+})
+
+// 存成賽道：把目前自由偵測的彎打包成設定檔
+const savingTrack = ref(false)
+const newTrackName = ref('')
+function confirmSaveTrack() {
+  const name = newTrackName.value.trim()
+  if (!name || !trackRef.value) return
+  saveProfile(buildProfile(name, corners.value, lapLength(frames.value, laps.value), result.value?.start ?? null))
+  activeProfileName.value = name
+  savingTrack.value = false; newTrackName.value = ''
+}
+function removeActiveTrack() {
+  if (!activeProfile.value) return
+  if (!confirm(L.value.delTrack)) return
+  deleteProfile(activeProfile.value.name)
+  activeProfileName.value = ''
+}
 
 const refSamples = computed<Sample[]>(() =>
   refLine.value && refLap.value ? projectLap(refFrames.value, refLine.value, refLap.value) : [])
@@ -391,6 +425,31 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
         <button v-if="abMode" class="swap-btn mono" @click="abSwap = !abSwap" :title="L.swapHint">
           ⇄ {{ L.ref }} = {{ abSwap ? 'B' : 'A' }}
         </button>
+
+        <!-- 賽道鎖定：下拉選自由偵測 / 已存賽道 -->
+        <span class="track-ctrl">
+          <select class="track-sel mono" :class="{ locked: activeProfileName }" v-model="activeProfileName">
+            <option value="">🛣️ {{ L.freeDetect }}</option>
+            <optgroup v-if="officialProfiles.length" :label="L.official">
+              <option v-for="p in officialProfiles" :key="p.name" :value="p.name">🏁 {{ p.name }}</option>
+            </optgroup>
+            <optgroup v-if="trackProfiles.length" :label="L.mine">
+              <option v-for="p in trackProfiles" :key="p.name" :value="p.name">🏁 {{ p.name }}</option>
+            </optgroup>
+          </select>
+          <!-- 自由偵測：可存成賽道 -->
+          <template v-if="!activeProfileName">
+            <template v-if="savingTrack">
+              <input class="track-name mono" v-model="newTrackName" :placeholder="L.trackName"
+                @keyup.enter="confirmSaveTrack" @keyup.esc="savingTrack = false" autofocus />
+              <button class="swap-btn" @click="confirmSaveTrack">{{ L.save }}</button>
+              <button class="b-clear" @click="savingTrack = false" :title="L.cancel">✕</button>
+            </template>
+            <button v-else class="swap-btn" @click="savingTrack = true; newTrackName = ''" :title="L.saveTrack">{{ L.saveTrack }}</button>
+          </template>
+          <!-- 已鎖定使用者賽道：可刪除；官方檔唯讀不可刪 -->
+          <button v-else-if="!isOfficial(activeProfileName)" class="b-clear" @click="removeActiveTrack" :title="L.delTrack">🗑</button>
+        </span>
       </template>
       <span v-if="laps.length && !abMode" class="hint dim">{{ L.pickRef }} · {{ L.pickCmp }}</span>
     </div>
@@ -610,6 +669,17 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 .swap-btn { font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 6px; cursor: pointer;
   background: var(--c-bg-deep); color: var(--c-text-secondary); border: 1px solid var(--c-border-strong); letter-spacing: 0; }
 .swap-btn:hover { color: var(--c-accent); border-color: rgba(var(--c-accent-rgb), 0.4); }
+/* 賽道鎖定選單 */
+.track-ctrl { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; }
+.track-sel {
+  background: var(--c-bg-deep); color: var(--c-text-primary); border: 1px solid var(--c-border-strong);
+  font-size: 11px; padding: 5px 8px; border-radius: 6px; cursor: pointer; letter-spacing: 0;
+}
+.track-sel.locked { border-color: var(--c-accent); color: var(--c-accent); }
+.track-name {
+  background: var(--c-bg-deep); color: var(--c-text-primary); border: 1px solid var(--c-border-strong);
+  font-size: 11px; padding: 5px 8px; border-radius: 6px; width: 130px; letter-spacing: 0;
+}
 .ab-sum { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--c-text-secondary); margin-left: 10px; }
 .ab-sum b { margin-left: 4px; }
 

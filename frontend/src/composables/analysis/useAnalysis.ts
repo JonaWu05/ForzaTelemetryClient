@@ -5,7 +5,7 @@
 //  2. 每次車子離場後再進入起點線半徑內，取最近點當作過線 → 切圈
 //  3. 計時一律用 TimestampMS（毫秒、單調遞增），不用壞掉的 DistanceTraveled 當距離
 //  4. delta-T 用「滑動視窗最近點投影」把比較圈對齊到參考圈，算出每個賽道位置的時間差
-import type { Telemetry } from '../types/telemetry'
+import type { Telemetry } from '../../types/telemetry'
 
 export interface Lap {
   num: number          // 1-based 圈號
@@ -22,19 +22,27 @@ export interface AnalysisResult {
   fastestLap: number   // laps[] 索引，無完整圈為 -1
 }
 
-// 參考圈折線：座標 + 從圈頭起算相對時間(ms) + 沿線累積距離(m)
-export interface RefLine { x: number[]; z: number[]; t: number[]; s: number[]; len: number }
+// 參考圈折線：座標 + 從圈頭起算相對時間(ms) + 沿線累積距離(m) + 各站 within-lap DistanceTraveled(賽道座標)
+export interface RefLine { x: number[]; z: number[]; s: number[]; dt: number[]; len: number }
 
 export interface DeltaPoint { s: number; deltaMs: number }
 
 // 比較圈投影到參考圈後，每一幀的對齊樣本（ri = 命中的參考折線索引/基準站）
-export interface Sample { s: number; ri: number; tMs: number; refTMs: number; speedKmh: number; frame: number }
+export interface Sample { s: number; ri: number; tMs: number; speedKmh: number; frame: number }
 
 // 固定的賽道參考：以最快圈為幾何基準，速度與橫向 G 取各圈平均（讓彎道偵測穩定、不隨選圈飄動）
 export interface TrackRef { ref: RefLine; avgSpeedKmh: number[]; avgLatG: number[] }
 
-// 在參考圈上偵測到的一個彎（位置以「沿參考圈距離 s」表示，所有圈共用同一組）
-export interface Corner { num: number; dir: 'L' | 'R'; sEnter: number; sApex: number; sExit: number; apexX: number; apexZ: number }
+// 在參考圈上偵測到的一個彎。位置同時存「沿參考圈距離 s（本檔幾何）」與「within-lap DistanceTraveled（跨檔一致的賽道座標）」。
+export interface Corner { num: number; dir: 'L' | 'R'; sEnter: number; sApex: number; sExit: number; dtEnter: number; dtApex: number; dtExit: number; apexX: number; apexZ: number }
+
+// 賽道鎖定設定檔：把某條賽道的彎用 DistanceTraveled 定死，跨檔重用 → apex 100% 一致。
+export interface TrackProfile {
+  name: string
+  lapLen: number                 // 單圈 DistanceTraveled 長度（識別/參考用）
+  startX: number; startZ: number // 起終點線座標（識別用）
+  corners: { dtEnter: number; dtApex: number; dtExit: number; dir: 'L' | 'R' }[]
+}
 
 // 某一圈在某個彎的進/中/出速度與耗時
 export interface CornerMetric { entryKmh: number; apexKmh: number; exitKmh: number; timeMs: number }
@@ -119,10 +127,10 @@ export function analyze(frames: Telemetry[]): AnalysisResult {
   return { start, laps, fastestLap }
 }
 
-// 把一圈建成參考折線（座標 + 相對時間 + 累積距離）
+// 把一圈建成參考折線（座標 + 累積距離 + within-lap DistanceTraveled）
 export function buildRef(frames: Telemetry[], lap: Lap): RefLine {
-  const x: number[] = [], z: number[] = [], t: number[] = [], s: number[] = []
-  const t0 = frames[lap.startFrame].TimestampMS
+  const x: number[] = [], z: number[] = [], s: number[] = [], dt: number[] = []
+  const d0 = frames[lap.startFrame].DistanceTraveled
   let acc = 0
   for (let i = lap.startFrame; i <= lap.endFrame; i++) {
     if (i > lap.startFrame) {
@@ -130,9 +138,9 @@ export function buildRef(frames: Telemetry[], lap: Lap): RefLine {
                         frames[i].PositionZ - frames[i - 1].PositionZ)
     }
     x.push(frames[i].PositionX); z.push(frames[i].PositionZ)
-    t.push(frames[i].TimestampMS - t0); s.push(acc)
+    s.push(acc); dt.push(frames[i].DistanceTraveled - d0)
   }
-  return { x, z, t, s, len: acc }
+  return { x, z, s, dt, len: acc }
 }
 
 // 把一圈每一幀用滑動視窗投影到參考折線最近點，回傳對齊樣本（s/時間/速度）。
@@ -151,7 +159,7 @@ export function projectLap(frames: Telemetry[], ref: RefLine, lap: Lap): Sample[
       if (d < bd) { bd = d; bi = j }
     }
     guess = bi
-    out.push({ s: ref.s[bi], ri: bi, tMs: frames[i].TimestampMS - t0, refTMs: ref.t[bi], speedKmh: frames[i].SpeedMps * 3.6, frame: i })
+    out.push({ s: ref.s[bi], ri: bi, tMs: frames[i].TimestampMS - t0, speedKmh: frames[i].SpeedMps * 3.6, frame: i })
   }
   return out
 }
@@ -178,11 +186,6 @@ export function buildTrackRef(frames: Telemetry[], laps: Lap[], baseLapIdx: numb
     avgG[i] = cnt[i] > 0 ? gsum[i] / cnt[i] : Math.abs(frames[base + i].AccelerationX)
   }
   return { ref, avgSpeedKmh: avg, avgLatG: avgG }
-}
-
-// delta-T：deltaMs > 0 = 比參考圈慢
-export function computeDelta(frames: Telemetry[], ref: RefLine, lap: Lap): DeltaPoint[] {
-  return projectLap(frames, ref, lap).map((s) => ({ s: s.s, deltaMs: s.tMs - s.refTMs }))
 }
 
 function movavg(v: number[], w: number): number[] {
@@ -237,6 +240,7 @@ export function detectCorners(frames: Telemetry[], ref: RefLine, baseLap: Lap, s
     corners.push({
       num: 0, dir: cornerDir(frames, baseLap, lp, rp),
       sEnter: ref.s[lp], sApex: ref.s[ai], sExit: ref.s[rp],
+      dtEnter: ref.dt[lp], dtApex: ref.dt[ai], dtExit: ref.dt[rp],
       apexX: frames[baseLap.startFrame + ai].PositionX, apexZ: frames[baseLap.startFrame + ai].PositionZ,
     })
   }
@@ -257,6 +261,7 @@ export function detectCorners(frames: Telemetry[], ref: RefLine, baseLap: Lap, s
     corners.push({
       num: 0, dir: cornerDir(frames, baseLap, lo, hi),
       sEnter: ref.s[lo], sApex: sA, sExit: ref.s[hi],
+      dtEnter: ref.dt[lo], dtApex: ref.dt[i], dtExit: ref.dt[hi],
       apexX: frames[baseLap.startFrame + i].PositionX, apexZ: frames[baseLap.startFrame + i].PositionZ,
     })
     i += 30   // 同一彎其餘 G 高峰跳過
@@ -266,6 +271,44 @@ export function detectCorners(frames: Telemetry[], ref: RefLine, baseLap: Lap, s
   corners.sort((p, q) => p.sApex - q.sApex)
   corners.forEach((c, idx) => { c.num = idx + 1 })
   return corners
+}
+
+// 單圈 DistanceTraveled 長度（各圈取中位數），給賽道設定檔識別/參考用
+export function lapLength(frames: Telemetry[], laps: Lap[]): number {
+  if (!laps.length) return 0
+  const spans = laps.map((l) => frames[l.endFrame].DistanceTraveled - frames[l.startFrame].DistanceTraveled).sort((a, b) => a - b)
+  return spans[spans.length >> 1]
+}
+
+// 把自由偵測的彎打包成賽道鎖定設定檔（只存 DistanceTraveled 位置 + 方向，跨檔重用）
+export function buildProfile(name: string, corners: Corner[], lapLen: number, start: StartPoint | null): TrackProfile {
+  return {
+    name, lapLen,
+    startX: start?.x ?? 0, startZ: start?.z ?? 0,
+    corners: corners.map((c) => ({ dtEnter: c.dtEnter, dtApex: c.dtApex, dtExit: c.dtExit, dir: c.dir })),
+  }
+}
+
+// 套用賽道設定檔：把設定檔的 DistanceTraveled 彎位置對應到「這份檔的參考線」最近站 → 固定彎位置。
+// 因 DistanceTraveled 跨車一致（實測差 0.1%），不同檔/不同車套同一設定檔，apex 完全一致。
+export function applyProfile(ref: RefLine, profile: TrackProfile): Corner[] {
+  const nearest = (dtVal: number): number => {
+    let bi = 0, bd = Infinity
+    for (let i = 0; i < ref.dt.length; i++) {
+      const d = Math.abs(ref.dt[i] - dtVal)
+      if (d < bd) { bd = d; bi = i }
+    }
+    return bi
+  }
+  return profile.corners.map((pc, idx) => {
+    const ei = nearest(pc.dtEnter), ai = nearest(pc.dtApex), xi = nearest(pc.dtExit)
+    return {
+      num: idx + 1, dir: pc.dir,
+      sEnter: ref.s[ei], sApex: ref.s[ai], sExit: ref.s[xi],
+      dtEnter: pc.dtEnter, dtApex: pc.dtApex, dtExit: pc.dtExit,
+      apexX: ref.x[ai], apexZ: ref.z[ai],
+    }
+  })
 }
 
 // 用對齊樣本算某一圈在某個彎的進/中/出速度與耗時；該圈沒走到這段回 null

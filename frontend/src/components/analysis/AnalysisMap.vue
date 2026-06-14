@@ -4,10 +4,10 @@
 import { onMounted, onUnmounted, watch, ref, nextTick } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import type { Telemetry } from '../types/telemetry'
-import type { Corner, Lap } from '../composables/useAnalysis'
-import { makeMapCRS, gameToLatLng, TILE_OPTS, TILE_URL } from '../composables/fh6map'
-import { THEME } from '../theme'
+import type { Telemetry } from '../../types/telemetry'
+import type { Corner, Lap } from '../../composables/analysis/useAnalysis'
+import { makeMapCRS, gameToLatLng, TILE_OPTS, TILE_URL } from '../../composables/fh6map'
+import { THEME } from '../../theme'
 
 const props = defineProps<{
   frames: Telemetry[]
