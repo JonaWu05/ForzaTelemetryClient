@@ -1,45 +1,59 @@
-// 賽道鎖定設定檔的本機持久化（localStorage，跨次保留）。
-// v1 先用 localStorage；之後要落地成檔案再換 Go 後端即可，介面不變。
+// 賽道設定檔來源：
+//  - 內建(officialProfiles)：烤進 bundle、唯讀、隨版本走
+//  - 玩家自製(trackProfiles)：放在 appdata 的 tracks/ 資料夾，由 Go 後端讀寫
+//    → 可分享(複製 json)、可把 docs/tools 腳本產生的賽道直接丟進資料夾
 import { ref, computed } from 'vue'
 import type { TrackProfile } from './useAnalysis'
 import { OFFICIAL_TRACKS } from '../../data/officialTracks'
 
-const KEY = 'forza-track-profiles'
+function goApp(): any {
+  return (window as any).go?.main?.App ?? null
+}
 
-function read(): TrackProfile[] {
+// 玩家自製設定檔(從 tracks/ 資料夾載入)
+export const trackProfiles = ref<TrackProfile[]>([])
+
+// 從資料夾重新載入(啟動、開下拉前、存/刪後都會叫)
+export async function loadTrackProfiles() {
+  const app = goApp()
+  if (!app?.ListTrackProfiles) return
   try {
-    const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as TrackProfile[]) : []
-  } catch {
-    return []
+    const raw: string[] = await app.ListTrackProfiles()
+    const list: TrackProfile[] = []
+    for (const s of raw) {
+      try { list.push(JSON.parse(s) as TrackProfile) } catch { /* 跳過壞檔 */ }
+    }
+    trackProfiles.value = list
+  } catch { /* 後端不在(瀏覽器 dev)就維持空 */ }
+}
+loadTrackProfiles()
+
+export async function saveProfile(p: TrackProfile) {
+  // 先樂觀更新清單(畫面立即反映)，再寫檔
+  trackProfiles.value = [...trackProfiles.value.filter((x) => x.name !== p.name), p]
+  const app = goApp()
+  if (app?.SaveTrackProfile) {
+    try { await app.SaveTrackProfile(p.name, JSON.stringify(p)) } catch { /* ignore */ }
   }
 }
-function write(list: TrackProfile[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* 容量滿/無痕模式時忽略 */ }
+
+export async function deleteProfile(name: string) {
+  trackProfiles.value = trackProfiles.value.filter((x) => x.name !== name)
+  const app = goApp()
+  if (app?.DeleteTrackProfile) {
+    try { await app.DeleteTrackProfile(name) } catch { /* ignore */ }
+  }
 }
 
-// 使用者自存的設定檔清單（localStorage）
-export const trackProfiles = ref<TrackProfile[]>(read())
+export async function openTracksFolder() {
+  const app = goApp()
+  if (app?.OpenTracksFolder) { try { await app.OpenTracksFolder() } catch { /* ignore */ } }
+}
 
-// 內建官方設定檔（唯讀，不能刪/覆蓋）
+// 內建設定檔(唯讀，不能刪/覆蓋)
 export const officialProfiles = OFFICIAL_TRACKS
 export function isOfficial(name: string): boolean {
   return OFFICIAL_TRACKS.some((p) => p.name === name)
 }
-// 下拉用：官方 + 使用者
+// 下拉用：內建 + 玩家自製
 export const allProfiles = computed<TrackProfile[]>(() => [...OFFICIAL_TRACKS, ...trackProfiles.value])
-
-// 新增或覆蓋（同名視為更新）
-export function saveProfile(p: TrackProfile) {
-  const list = trackProfiles.value.slice()
-  const idx = list.findIndex((x) => x.name === p.name)
-  if (idx >= 0) list[idx] = p
-  else list.push(p)
-  trackProfiles.value = list
-  write(list)
-}
-
-export function deleteProfile(name: string) {
-  trackProfiles.value = trackProfiles.value.filter((x) => x.name !== name)
-  write(trackProfiles.value)
-}
