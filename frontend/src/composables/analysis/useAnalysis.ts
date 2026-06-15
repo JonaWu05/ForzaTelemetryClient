@@ -1,27 +1,31 @@
 // Replay 分析引擎 —— 一堆純函式，吃整段 frames、不碰 UI。
 //
 // 漫遊計時賽不回傳圈數/圈速，所以這裡完全靠座標自己重建。幾個關鍵觀念：
-//  - DistanceTraveled 是「賽道座標」：跟車、跟走線無關，過線歸零、沿賽道增加。
-//    拿來定起點、切圈、跨檔對位都靠它。但它不是公尺(一圈 5954 ≠ 實際 ~2460m)，
-//    所以計時用 TimestampMS、算實際距離/路寬用 PositionX/Z。
-//  - 起點 = DistanceTraveled 歸零的位置；圈 = 車子繞回起點。
-//  - 彎有兩種來源：沒有賽道資料時自由偵測(速度谷+橫向G)；有真幾何時直接用鎖定的 apex。
-//  - 走線、車輛狀態都建在這之上。
+//  - 計時用 TimestampMS（遊戲時鐘，乾淨單調）；實際距離/路寬/走線用 PositionX/Z（世界座標）。
+//  - DistanceTraveled(DT) = 沿賽道中心線的距離，跟車/走線無關、同一物理點同值，可當跨檔一致的賽道座標。
+//    但它是「整場累積」、不保證每圈歸零，所以一律正規化成 within-lap DT = DT − 該圈起點 DT；
+//    切圈也不靠它（靠座標繞回起點，見 analyze）。也不是公尺（一圈約 5954 ≠ 實際 ~2460m）。
+//  - 起終點線 = findStartPoint 的位置；圈 = 車沿行進方向再次穿過這條線（analyze 跨幀內插出精確過線時刻）。
+//  - 壞圈（圈內 reset/瞬移）標 aborted 一律排除；做統計/基準時再用 cleanLaps 濾掉離群圈速。
+//  - 彎兩種來源：無賽道資料時自由偵測(速度谷+橫向G)；鎖定有真幾何的賽道時用固定 apex（DT 對位，geomDtOffset 校正原點）。
 //
 // 管線順序（也是本檔由上而下的排列）：
-//   findStartPoint → analyze(切圈) → buildRef/projectLap(對齊) → buildTrackRef(穩定基準)
-//   → detectCorners/applyProfile(彎) → cornerMetrics/cornerInput(逐彎數字+診斷)
-//   → analyzeLine/cornerLines(走線) → buildTrace(數據曲線) → cornerGear(檔位)
-//   → optimalLap(潛力) → consistency(一致性) → vehicleSummary(車輛狀態)
+//   findStartPoint → analyze(切圈/計時/標壞圈) → cleanLaps(濾圈) → buildRef/projectLap(對齊)
+//   → buildTrackRef(穩定基準) → detectCorners / applyProfile(彎；geomDtOffset 對位)
+//   → cornerMetrics/cornerInput(逐彎+診斷) → analyzeLine/cornerLines(走線) → buildTrace(曲線)
+//   → cornerGear(檔位) → optimalLap(潛力) → consistency(一致性) → vehicleSummary(車輛狀態)
 // 每個輸出的「資料源 + 公式 + 門檻」完整說明見 docs/分析數據-資料源與計算公式.md；
 // 起點/彎道偵測的演算法細節見 docs/分析原理-起點與彎道偵測.md。
 import type { Telemetry } from '../../types/telemetry'
 
 export interface Lap {
   num: number          // 1-based 圈號
-  startFrame: number   // frames[] 起始索引（含）
-  endFrame: number     // frames[] 結束索引（含，即過終點線那一幀）
-  timeMs: number       // 圈速（毫秒）
+  startFrame: number   // frames[] 起始索引（含）—— 切片用，= 最近起點的那一幀
+  endFrame: number     // frames[] 結束索引（含）—— 切片用，= 最近起點的那一幀
+  startMs: number      // 起點線過線時刻（ms，跨幀內插）
+  endMs: number        // 終點線過線時刻（ms，跨幀內插）
+  timeMs: number       // 圈速（毫秒）= endMs - startMs
+  aborted: boolean     // 圈內有中途重置(reset-to-road)或瞬移 → 圈速/走線/投影皆不可信，分析時排除
 }
 
 export interface StartPoint { x: number; z: number; frame: number }
@@ -78,18 +82,47 @@ const LATG_SMOOTH = 15    // 橫向 G 平滑視窗（點）
 const LATG_MIN = 14      // 認定為彎的最小平均橫向 G（m/s²，≈ 1.4g；直線約 <8，分得很開）
 const LATG_EXIT = 0.5    // 由 apex 往兩側展開到「G 掉到 LATG_MIN×此值」當進/出彎邊界
 const CORNER_SEP = 70    // 高速彎 apex 距任何既有彎 apex 這麼近就當同一彎，不重複加（公尺）
-const OUTLIER_MUL = 1.5  // 圈速 > 最快圈×此倍數視為壞圈（衝出/重置），不納入平均
+const OUTLIER_MUL = 1.5  // 圈速 > 最快圈×此倍數視為壞圈（衝出/卡關），不納入平均
+const DT_RESET_DROP = 50  // 圈內 DistanceTraveled 驟降超過此值 = 中途重置(reset-to-road)
+const TELEPORT_M = 30     // 相鄰幀位移超過此公尺數 = 瞬移/重生（正常 32Hz 下最快也僅 ~3.5m/幀）
 
 function dist2(ax: number, az: number, bx: number, bz: number): number {
   const dx = ax - bx, dz = az - bz
   return dx * dx + dz * dz
 }
 
-// 找真正的起跑/終點線。優先序：
-//  1. DistanceTraveled 由負穿到 0（待命區→起跑線，正式起跑那份）
-//  2. DistanceTraveled 驟降重置回 ~0（從 out-lap 中途才開始錄、沒有負值那段；
-//     每圈過起終點線 DT 會歸零，重置點與負穿 0 是同一條線）
-//  3. 都沒有（自由行駛）就退而用第一個明顯在動的幀
+// 起終點線的方向（單位向量，沿行進方向）：用起點往後一小段的「位移」當賽道方向，
+// 對站立起跑也穩（瞬時速度可能≈0）；退路才用瞬時速度。線本身只要對所有圈一致，
+// 些微傾斜只造成固定偏移、圈間相減即抵銷。
+function trackHeading(frames: Telemetry[], i0: number): { hx: number; hz: number } {
+  const p0 = frames[i0]
+  const end = Math.min(frames.length, i0 + 200)
+  for (let i = i0 + 1; i < end; i++) {
+    const dx = frames[i].PositionX - p0.PositionX, dz = frames[i].PositionZ - p0.PositionZ
+    const d = Math.hypot(dx, dz)
+    if (d > 8) return { hx: dx / d, hz: dz / d }   // 移動超過 8m 才足以定方向
+  }
+  const n = Math.hypot(p0.VelocityX, p0.VelocityZ) || 1
+  return { hx: p0.VelocityX / n, hz: p0.VelocityZ / n }
+}
+
+// 圈內是否發生中途重置/瞬移（reset-to-road、重生）：DistanceTraveled 驟降，或相鄰幀位移過大。
+// 這種圈的圈速、座標投影、走線(DT 對位)全部不可信，要從分析排除。
+function lapAborted(frames: Telemetry[], sf: number, ef: number): boolean {
+  const tele2 = TELEPORT_M * TELEPORT_M
+  for (let i = sf + 1; i <= ef; i++) {
+    if (frames[i].DistanceTraveled < frames[i - 1].DistanceTraveled - DT_RESET_DROP) return true
+    if (dist2(frames[i].PositionX, frames[i].PositionZ, frames[i - 1].PositionX, frames[i - 1].PositionZ) > tele2) return true
+  }
+  return false
+}
+
+// ── 起點 / 切圈 / 圈品質 ──────────────────────────────────────────────────────
+// 找起跑/終點線位置。優先序：
+//  1. DistanceTraveled 由負穿到 0（待命區→起跑線，正式起跑那份，最準）
+//  2. DistanceTraveled 驟降回 ~0（中途 reset/重生救援；DT 平常不每圈歸零，這條只會抓到手動重置）
+//  3. 都沒有（從半途開始錄）就退用第一個明顯在動的幀 —— 此時起點不在真正的線上，
+//     鎖定賽道時由 geomDtOffset 把走線/彎位的 DT 對位校正回來。
 export function findStartPoint(frames: Telemetry[]): StartPoint | null {
   for (let i = 1; i < frames.length; i++) {
     if (frames[i - 1].DistanceTraveled < 0 && frames[i].DistanceTraveled >= 0) {
@@ -109,43 +142,83 @@ export function findStartPoint(frames: Telemetry[]): StartPoint | null {
   return null
 }
 
+// 一次「過起終點線」事件：frame = 切片用的最近幀（圈邊界），ms = 跨幀內插出的精確過線時刻。
+interface Crossing { frame: number; ms: number }
+
+// 掃出全程每一次「車子繞回起終點線」。判定線 = 過起點、垂直行進方向那條；
+// 車沿行進方向由線前(along<0)穿到線後(along≥0) = 過線。規則：
+//  - 必須先離場 AWAY_D 才算（濾掉起步在線附近原地抖動）。
+//  - 同一次造訪取「離起點最近的幀」當圈邊界、取「along 穿 0 的內插時刻」當計時點
+//    （消掉取樣量化的約 1 幀≈30ms 誤差，且不隨取樣率變動）。
+//  - 只是繞近又離開、沒真的穿過線，不算一圈。
+function detectCrossings(frames: Telemetry[], start: StartPoint): Crossing[] {
+  const sx = start.x, sz = start.z
+  const r2 = GATE_R * GATE_R, away2 = AWAY_D * AWAY_D
+  const h = trackHeading(frames, start.frame)
+  const along = (i: number) => (frames[i].PositionX - sx) * h.hx + (frames[i].PositionZ - sz) * h.hz
+
+  const out: Crossing[] = []
+  let away = false, inVisit = false, bestI = -1, bestD = Infinity, crossMs = NaN
+  let prevA = along(start.frame)
+  for (let i = start.frame + 1; i < frames.length; i++) {
+    const d = dist2(frames[i].PositionX, frames[i].PositionZ, sx, sz)
+    if (d > away2) away = true
+    const a = along(i)
+    if (away && d < r2) {                                  // 在判定半徑內 = 一次造訪
+      inVisit = true
+      if (d < bestD) { bestD = d; bestI = i }              // 記最近幀（圈邊界）
+      if (isNaN(crossMs) && prevA < 0 && a >= 0) {         // along 由負穿正 = 過線，內插精確時刻
+        const f = prevA / (prevA - a)
+        crossMs = frames[i - 1].TimestampMS + (frames[i].TimestampMS - frames[i - 1].TimestampMS) * f
+      }
+    } else if (inVisit) {                                  // 離開半徑 = 結算這次造訪
+      if (!isNaN(crossMs) && bestI >= 0) out.push({ frame: bestI, ms: crossMs })
+      inVisit = false; bestD = Infinity; bestI = -1; crossMs = NaN; away = false
+    }
+    prevA = a
+  }
+  if (inVisit && !isNaN(crossMs) && bestI >= 0) out.push({ frame: bestI, ms: crossMs })
+  return out
+}
+
+// 切圈 + 計時 + 標壞圈：圈邊界 = [起點, 每次過線…]，相鄰兩界之間 = 一圈。
 export function analyze(frames: Telemetry[]): AnalysisResult {
   const start = findStartPoint(frames)
   if (!start || frames.length < 2) return { start, laps: [], fastestLap: -1 }
 
-  const sx = start.x, sz = start.z
-  const r2 = GATE_R * GATE_R, away2 = AWAY_D * AWAY_D
-
-  // 掃描每次「離場後再進入起點線半徑」的造訪，取造訪中離起點最近的幀當過線點
-  const crossFrames: number[] = []
-  let away = false, inVisit = false, bestI = -1, bestD = Infinity
-  for (let i = start.frame; i < frames.length; i++) {
-    const d = dist2(frames[i].PositionX, frames[i].PositionZ, sx, sz)
-    if (d > away2) away = true
-    if (away && d < r2) {
-      inVisit = true
-      if (d < bestD) { bestD = d; bestI = i }
-    } else if (inVisit) {
-      crossFrames.push(bestI)
-      inVisit = false; bestD = Infinity; bestI = -1; away = false
-    }
-  }
-  if (inVisit && bestI >= 0) crossFrames.push(bestI)
-
-  // 圈 = [前一過線點, 下一過線點)；第一圈從 start.frame 起算
-  const bounds = [start.frame, ...crossFrames]
+  // 起點線定義在 start.frame 的位置上（該幀 along==0），所以它的過線時刻就是該幀時間。
+  const bounds: Crossing[] = [
+    { frame: start.frame, ms: frames[start.frame].TimestampMS },
+    ...detectCrossings(frames, start),
+  ]
   const laps: Lap[] = []
   for (let k = 0; k < bounds.length - 1; k++) {
-    const sf = bounds[k], ef = bounds[k + 1]
-    laps.push({ num: k + 1, startFrame: sf, endFrame: ef, timeMs: frames[ef].TimestampMS - frames[sf].TimestampMS })
+    const a0 = bounds[k], a1 = bounds[k + 1]
+    laps.push({
+      num: k + 1, startFrame: a0.frame, endFrame: a1.frame,
+      startMs: a0.ms, endMs: a1.ms, timeMs: a1.ms - a0.ms,
+      aborted: lapAborted(frames, a0.frame, a1.frame),
+    })
   }
 
+  // 最快圈優先取乾淨圈（它是整條賽道參考的幾何基準，不能是壞圈）；全壞才退而求其次。
   let fastestLap = -1, best = Infinity
-  laps.forEach((l, i) => { if (l.timeMs < best) { best = l.timeMs; fastestLap = i } })
+  laps.forEach((l, i) => { if (!l.aborted && l.timeMs < best) { best = l.timeMs; fastestLap = i } })
+  if (fastestLap < 0) laps.forEach((l, i) => { if (l.timeMs < best) { best = l.timeMs; fastestLap = i } })
 
   return { start, laps, fastestLap }
 }
 
+// 乾淨圈 = 非中途重置(aborted) 且 圈速非離群（衝出/卡關，> 最快乾淨圈×OUTLIER_MUL）。
+// 給「預設比較圈、一致性、理論最速圈、賽道平均基準」用，避免壞圈污染統計與走線分析。
+export function cleanLaps(laps: Lap[]): Lap[] {
+  const valid = laps.filter((l) => !l.aborted)
+  if (!valid.length) return valid
+  const fastest = Math.min(...valid.map((l) => l.timeMs))
+  return valid.filter((l) => l.timeMs <= fastest * OUTLIER_MUL)
+}
+
+// ── 參考線 / 投影 / 賽道基準 ──────────────────────────────────────────────────
 // 把一圈建成參考折線（座標 + 累積距離 + within-lap DistanceTraveled）
 export function buildRef(frames: Telemetry[], lap: Lap): RefLine {
   const x: number[] = [], z: number[] = [], s: number[] = [], dt: number[] = []
@@ -188,11 +261,13 @@ export function projectLap(frames: Telemetry[], ref: RefLine, lap: Lap): Sample[
 export function buildTrackRef(frames: Telemetry[], laps: Lap[], baseLapIdx: number): TrackRef {
   const ref = buildRef(frames, laps[baseLapIdx])
   const N = ref.x.length
-  // 壞圈（衝出/重置，圈速遠慢於最快圈）不納入平均，免得汙染速度/橫向 G 曲線
-  const fastestMs = Math.min(...laps.map((l) => l.timeMs))
+  // 壞圈不納入平均，免得汙染速度/橫向 G 曲線：中途重置(aborted)的圈速可能看似正常、
+  // 光靠圈速離群抓不到，所以兩條都濾。
+  const clean = laps.filter((l) => !l.aborted)
+  const fastestMs = clean.length ? Math.min(...clean.map((l) => l.timeMs)) : Math.min(...laps.map((l) => l.timeMs))
   const sum = new Float64Array(N), cnt = new Float64Array(N), gsum = new Float64Array(N)
   for (let li = 0; li < laps.length; li++) {
-    if (laps[li].timeMs > fastestMs * OUTLIER_MUL) continue
+    if (laps[li].aborted || laps[li].timeMs > fastestMs * OUTLIER_MUL) continue
     for (const s of projectLap(frames, ref, laps[li])) {
       sum[s.ri] += s.speedKmh; cnt[s.ri]++
       gsum[s.ri] += Math.abs(frames[s.frame].AccelerationX)
@@ -310,12 +385,16 @@ export function buildProfile(name: string, corners: Corner[], lapLen: number, st
 
 // 套用賽道設定檔：把設定檔的 DistanceTraveled 彎位置對應到「這份檔的參考線」最近站 → 固定彎位置。
 // 因 DistanceTraveled 跨車一致（實測差 0.1%），不同檔/不同車套同一設定檔，apex 完全一致。
-export function applyProfile(ref: RefLine, profile: TrackProfile): Corner[] {
+export function applyProfile(ref: RefLine, profile: TrackProfile, dtOffset = 0): Corner[] {
   const g = profile.geometry
+  const L = profile.lapLen || 1
+  // 找「幾何 dt = dtVal」對應到本檔參考線的站：加 dtOffset 換回玩家圈內 dt、取模、用環狀距離找最近
   const nearest = (dtVal: number): number => {
+    const target = (((dtVal + dtOffset) % L) + L) % L
     let bi = 0, bd = Infinity
     for (let i = 0; i < ref.dt.length; i++) {
-      const d = Math.abs(ref.dt[i] - dtVal)
+      const raw = Math.abs(ref.dt[i] - target)
+      const d = Math.min(raw, L - raw)
       if (d < bd) { bd = d; bi = i }
     }
     return bi
@@ -362,12 +441,39 @@ function geomAt(g: TrackGeometry, dt: number) {
   return { cx: lp(g.cx), cz: lp(g.cz), ox: lp(g.ox), oz: lp(g.oz), ix: lp(g.ix), iz: lp(g.iz) }
 }
 
+// 玩家「圈內 DT」的原點 = gate 中心（findStartPoint 的起點），未必等於賽道幾何的 dt=0（起終點線）。
+// 尤其錄製從半途開始、findStartPoint 退用「第一個在動的幀」時，兩者會差一個固定量，整圈走線/彎位
+// 全部偏掉、誤判出界。這裡把基準圈每幀投影到中心線取幾何 dt，offset = median(圈內 dt − 幾何 dt)（穩健、抗橫偏）。
+export function geomDtOffset(ref: RefLine, g: TrackGeometry, lapLen: number): number {
+  const m = g.dt.length
+  const diffs: number[] = []
+  for (let i = 0; i < ref.x.length; i++) {
+    let bi = 0, bd = Infinity
+    for (let k = 0; k < m; k++) {
+      const d = dist2(ref.x[i], ref.z[i], g.cx[k], g.cz[k])
+      if (d < bd) { bd = d; bi = k }
+    }
+    diffs.push((((ref.dt[i] - g.dt[bi]) % lapLen) + lapLen) % lapLen)
+  }
+  if (!diffs.length) return 0
+  diffs.sort((a, b) => a - b)
+  const r0 = diffs[diffs.length >> 1]                      // 先取原始中位數當參考
+  const unwrapped = diffs.map((d) => {                     // 環狀解纏到參考 ±lapLen/2 內，避免跨 0/lapLen 邊界亂掉
+    let x = d - r0
+    if (x > lapLen / 2) x -= lapLen; else if (x < -lapLen / 2) x += lapLen
+    return r0 + x
+  }).sort((a, b) => a - b)
+  const med = unwrapped[unwrapped.length >> 1]
+  return ((med % lapLen) + lapLen) % lapLen
+}
+
 // 把一圈每一幀投影到「它當下 DT 的橫截面(內緣↔外緣)」，得到橫向位置 frac 與離中心距離
-export function analyzeLine(frames: Telemetry[], lap: Lap, g: TrackGeometry, lapLen: number): LinePoint[] {
+export function analyzeLine(frames: Telemetry[], lap: Lap, g: TrackGeometry, lapLen: number, dtOffset = 0): LinePoint[] {
   const out: LinePoint[] = []
   const d0 = frames[lap.startFrame].DistanceTraveled
   for (let i = lap.startFrame; i <= lap.endFrame; i++) {
-    const dt = (((frames[i].DistanceTraveled - d0) % lapLen) + lapLen) % lapLen
+    // 減 dtOffset：把「玩家圈內 dt」對齊到「賽道幾何 dt」（錄製從半途開始時兩者原點不同）
+    const dt = (((frames[i].DistanceTraveled - d0 - dtOffset) % lapLen) + lapLen) % lapLen
     const p = geomAt(g, dt)
     const iox = p.ox - p.ix, ioz = p.oz - p.iz          // 內緣 → 外緣 向量
     const w2 = iox * iox + ioz * ioz
@@ -537,15 +643,26 @@ export interface SectorBest {
 }
 export interface OptimalResult { sectors: SectorBest[]; theoreticalMs: number }
 
-function sectorTime(samples: Sample[], s0: number, s1: number): number {
-  let tIn = NaN, tOut = NaN
-  for (const s of samples) {
-    if (s.s >= s0 && s.s <= s1) {
-      if (isNaN(tIn)) tIn = s.tMs
-      tOut = s.tMs
+// 在投影樣本上內插出「跑到賽道距離 s 的時刻」(ms)。沿 s 第一段跨越 sTarget 處線性內插；
+// 超出範圍就夾到頭/尾樣本。
+function timeAtS(samples: Sample[], sTarget: number): number {
+  if (!samples.length) return NaN
+  if (sTarget <= samples[0].s) return samples[0].tMs
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i - 1].s <= sTarget && samples[i].s >= sTarget) {
+      const span = samples[i].s - samples[i - 1].s
+      const f = span > 0 ? (sTarget - samples[i - 1].s) / span : 0
+      return samples[i - 1].tMs + (samples[i].tMs - samples[i - 1].tMs) * f
     }
   }
-  return isNaN(tIn) ? Infinity : tOut - tIn
+  return samples[samples.length - 1].tMs
+}
+
+// 分段耗時 = 兩邊界內插時刻之差。用內插(而非「首/末個落在區間的樣本」)→ 相鄰段共用同一邊界時刻、
+// 無縫密合,各段加總 = 圈速；舊版每段會漏掉段與段之間約 1 幀,讓理論最速圈系統性偏快。
+function sectorTime(samples: Sample[], s0: number, s1: number): number {
+  const tIn = timeAtS(samples, s0), tOut = timeAtS(samples, s1)
+  return isNaN(tIn) || isNaN(tOut) ? Infinity : tOut - tIn
 }
 
 export function optimalLap(frames: Telemetry[], ref: RefLine, laps: Lap[], corners: Corner[]): OptimalResult {
@@ -633,7 +750,8 @@ export function cornerGear(frames: Telemetry[], samples: Sample[], c: Corner): C
 // ── 一致性（逐圈穩定度）──────────────────────────────────────────────────────
 // 刷榜練的是「每圈都跑得出來」。圈速越集中越穩；標準差/全距量這件事。
 export interface Consistency {
-  lapMs: number[]    // 各完整圈圈速
+  lapMs: number[]    // 各圈圈速（已濾壞圈，與 lapNums 一一對應）
+  lapNums: number[]  // 對應的真實圈號（濾掉壞圈後仍能正確標示 L3、L5…）
   meanMs: number
   stdevMs: number    // 母體標準差（越小越穩）
   bestMs: number
@@ -642,11 +760,12 @@ export interface Consistency {
 
 export function consistency(laps: Lap[]): Consistency {
   const lapMs = laps.map((l) => l.timeMs)
+  const lapNums = laps.map((l) => l.num)
   const n = lapMs.length
-  if (!n) return { lapMs, meanMs: 0, stdevMs: 0, bestMs: 0, worstMs: 0 }
+  if (!n) return { lapMs, lapNums, meanMs: 0, stdevMs: 0, bestMs: 0, worstMs: 0 }
   const mean = lapMs.reduce((a, b) => a + b, 0) / n
   const variance = lapMs.reduce((a, b) => a + (b - mean) * (b - mean), 0) / n
-  return { lapMs, meanMs: mean, stdevMs: Math.sqrt(variance), bestMs: Math.min(...lapMs), worstMs: Math.max(...lapMs) }
+  return { lapMs, lapNums, meanMs: mean, stdevMs: Math.sqrt(variance), bestMs: Math.min(...lapMs), worstMs: Math.max(...lapMs) }
 }
 
 // 每個彎一個固定色相(0–360)：逐彎表的彎號色塊與地圖上的彎號標記共用，
@@ -654,10 +773,11 @@ export function consistency(laps: Lap[]): Consistency {
 export function cornerHue(num: number): number { return (num * 53) % 360 }
 
 // 圈速格式化：57500 → "57.500" / 表頭用
+// 先量化到整數毫秒再拆分，避免 toFixed 對秒數二次進位產生 "1:60.000" 之類非法輸出。
 export function fmtLap(ms: number): string {
   if (!isFinite(ms) || ms <= 0) return '--:--.---'
-  const totalSec = ms / 1000
-  const m = Math.floor(totalSec / 60)
-  const s = totalSec - m * 60
+  const total = Math.round(ms)
+  const m = Math.floor(total / 60000)
+  const s = (total - m * 60000) / 1000
   return m > 0 ? `${m}:${s.toFixed(3).padStart(6, '0')}` : s.toFixed(3)
 }

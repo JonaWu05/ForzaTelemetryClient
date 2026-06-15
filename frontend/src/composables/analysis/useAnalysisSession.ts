@@ -9,6 +9,7 @@ import { getVehicleName } from '../../data/carOrdinals'
 import {
   analyze, buildTrackRef, projectLap, detectCorners, cornerMetrics, cornerInput, vehicleSummary, optimalLap,
   applyProfile, buildProfile, lapLength, analyzeLine, cornerLines, buildTrace, cornerGear, consistency, cornerHue,
+  cleanLaps, geomDtOffset,
   type AnalysisResult, type DeltaPoint, type Corner, type Sample, type Lap, type VehicleSummary,
   type OptimalResult, type TrackProfile, type CornerLine, type TraceChannels, type CornerGear, type Consistency,
 } from './useAnalysis'
@@ -95,9 +96,9 @@ export function useAnalysisSession() {
     const r = analyze(frames.value)
     result.value = r
     refIdx.value = r.fastestLap
-    // 比較圈預設挑最慢的完整圈（最能看出哪裡掉時間）
+    // 比較圈預設挑最慢的「乾淨」完整圈（最能看出哪裡掉時間；排除中途重置的 aborted 圈）
     let slow = -1, worst = -1
-    r.laps.forEach((l, i) => { if (i !== r.fastestLap && l.timeMs > worst) { worst = l.timeMs; slow = i } })
+    r.laps.forEach((l, i) => { if (i !== r.fastestLap && !l.aborted && l.timeMs > worst) { worst = l.timeMs; slow = i } })
     cmpIdx.value = slow >= 0 ? slow : r.fastestLap
   }
 
@@ -134,10 +135,17 @@ export function useAnalysisSession() {
   const activeProfile = computed<TrackProfile | null>(() =>
     activeProfileName.value ? allProfiles.value.find((p) => p.name === activeProfileName.value) ?? null : null)
 
+  // 玩家圈內 DT 原點(gate 中心) vs 賽道幾何 dt0(起終點線) 的對位偏移：
+  // 錄製從半途開始時 findStartPoint 退用「第一個在動的幀」當原點，整圈走線/彎位會偏掉，這裡校正回來。
+  const dtOffset = computed(() => {
+    const rl = refLine.value, g = activeProfile.value?.geometry, ll = activeProfile.value?.lapLen
+    return rl && g && ll ? geomDtOffset(rl, g, ll) : 0
+  })
+
   const corners = computed<Corner[]>(() => {
     const tr = trackRef.value
     if (!tr) return []
-    if (activeProfile.value) return applyProfile(tr.ref, activeProfile.value)
+    if (activeProfile.value) return applyProfile(tr.ref, activeProfile.value, dtOffset.value)
     return detectCorners(frames.value, tr.ref, laps.value[baseLapIdx.value], tr.avgSpeedKmh, tr.avgLatG)
   })
 
@@ -145,8 +153,8 @@ export function useAnalysisSession() {
   const lineCornerMap = computed(() => {
     const g = activeProfile.value?.geometry, ll = activeProfile.value?.lapLen
     const m = new Map<number, CornerLine>()
-    if (!g || !ll || !cmpLap.value || !corners.value.length) return m
-    const line = analyzeLine(cmpFrames.value, cmpLap.value, g, ll)
+    if (!g || !ll || !cmpLap.value || cmpLap.value.aborted || !corners.value.length) return m
+    const line = analyzeLine(cmpFrames.value, cmpLap.value, g, ll, dtOffset.value)
     for (const cl of cornerLines(line, g, corners.value)) m.set(cl.num, cl)
     return m
   })
@@ -169,9 +177,9 @@ export function useAnalysisSession() {
   }
 
   const refSamples = computed<Sample[]>(() =>
-    refLine.value && refLap.value ? projectLap(refFrames.value, refLine.value, refLap.value) : [])
+    refLine.value && refLap.value && !refLap.value.aborted ? projectLap(refFrames.value, refLine.value, refLap.value) : [])
   const cmpSamples = computed<Sample[]>(() =>
-    refLine.value && cmpLap.value ? projectLap(cmpFrames.value, refLine.value, cmpLap.value) : [])
+    refLine.value && cmpLap.value && !cmpLap.value.aborted ? projectLap(cmpFrames.value, refLine.value, cmpLap.value) : [])
 
   // 參考圈在每個基準站的時間（支援 ref 不是最快圈時也能正確算 delta-T）
   const refStationTime = computed<Float64Array | null>(() => {
@@ -240,7 +248,7 @@ export function useAnalysisSession() {
 
   // 一致性：用「比較側那檔」的所有完整圈算逐圈穩定度
   const cons = computed<Consistency | null>(() => {
-    const laps2 = (abMode.value && !abSwap.value) ? lapsB.value : laps.value
+    const laps2 = cleanLaps((abMode.value && !abSwap.value) ? lapsB.value : laps.value)
     return laps2.length ? consistency(laps2) : null
   })
 
@@ -353,7 +361,7 @@ export function useAnalysisSession() {
 
   // 理論最速圈 + 一致性（各段取所有圈最快拼起來）
   const optimal = computed<OptimalResult | null>(() =>
-    refLine.value ? optimalLap(frames.value, refLine.value, laps.value, corners.value) : null)
+    refLine.value ? optimalLap(frames.value, refLine.value, cleanLaps(laps.value), corners.value) : null)
   const mostInconsistent = computed(() => {
     const o = optimal.value; if (!o) return -1
     let idx = -1, worst = 0

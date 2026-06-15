@@ -43,9 +43,11 @@ const steerLeft = computed(() => props.telemetry.Steer < 0)
 
 // ── Lap ─────────────────────────────────────────────────────────────────
 function formatLap(sec: number): string {
-  if (sec <= 0) return '--:--.---'
-  const m = Math.floor(sec / 60)
-  const s = sec - m * 60
+  if (!isFinite(sec) || sec <= 0) return '--:--.---'
+  // 先量化到整數毫秒再拆分，避免 toFixed 二次進位產生 "1:60.000"
+  const total = Math.round(sec * 1000)
+  const m = Math.floor(total / 60000)
+  const s = (total - m * 60000) / 1000
   return `${m}:${s.toFixed(3).padStart(6, '0')}`
 }
 

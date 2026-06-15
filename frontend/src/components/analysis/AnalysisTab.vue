@@ -322,9 +322,9 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
           <!-- 單檔模式：一份清單，R/C 兩鈕 -->
           <template v-if="!abMode">
             <div v-for="(lap, i) in laps" :key="i"
-              :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx, iscmp: i === cmpIdx }]">
-              <span class="lap-num">{{ lap.num }}</span>
-              <span>{{ fmtLap(lap.timeMs) }}</span>
+              :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx, iscmp: i === cmpIdx, aborted: lap.aborted }]">
+              <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="L.abortedLap">⚠</span></span>
+              <span class="lap-time">{{ fmtLap(lap.timeMs) }}</span>
               <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
                 {{ i === fastestIdxA ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
               </span>
@@ -347,9 +347,9 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
               </button>
               <template v-if="openA">
                 <div v-for="(lap, i) in laps" :key="'a' + i"
-                  :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx && !abSwap, iscmp: i === refIdx && abSwap }]">
-                  <span class="lap-num">{{ lap.num }}</span>
-                  <span>{{ fmtLap(lap.timeMs) }}</span>
+                  :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx && !abSwap, iscmp: i === refIdx && abSwap, aborted: lap.aborted }]">
+                  <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="L.abortedLap">⚠</span></span>
+                  <span class="lap-time">{{ fmtLap(lap.timeMs) }}</span>
                   <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
                     {{ i === fastestIdxA ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
                   </span>
@@ -370,9 +370,9 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
               </button>
               <template v-if="openB">
                 <div v-for="(lap, i) in lapsB" :key="'b' + i"
-                  :class="['lap-row mono', { fastest: i === fastestIdxB, isref: i === bLapIdx && abSwap, iscmp: i === bLapIdx && !abSwap }]">
-                  <span class="lap-num">{{ lap.num }}</span>
-                  <span>{{ fmtLap(lap.timeMs) }}</span>
+                  :class="['lap-row mono', { fastest: i === fastestIdxB, isref: i === bLapIdx && abSwap, iscmp: i === bLapIdx && !abSwap, aborted: lap.aborted }]">
+                  <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="L.abortedLap">⚠</span></span>
+                  <span class="lap-time">{{ fmtLap(lap.timeMs) }}</span>
                   <span :class="lap.timeMs - fastestMsB > 1 ? 'gap-pos' : 'gap-ok'">
                     {{ i === fastestIdxB ? '—' : '+' + ((lap.timeMs - fastestMsB) / 1000).toFixed(3) }}
                   </span>
@@ -566,7 +566,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
               <span v-for="(ms, i) in cons.lapMs" :key="i" class="cs-dot mono"
                 :style="{ left: consPos(ms) + '%' }"
                 :class="ms === cons.bestMs ? 'cs-fast' : ms === cons.worstMs ? 'cs-slow' : ''"
-                :title="'L' + (i + 1) + '  ' + fmtLap(ms)"></span>
+                :title="'L' + cons.lapNums[i] + '  ' + fmtLap(ms)"></span>
             </div>
             <span class="cs-end cs-worst">{{ L.cLoose }}</span>
           </div>
@@ -754,6 +754,9 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 .lap-row.isref { box-shadow: inset 2px 0 0 var(--c-info); }
 .lap-row.iscmp { box-shadow: inset 2px 0 0 var(--c-warn); }
 .lap-row.isref.iscmp { box-shadow: inset 2px 0 0 var(--c-info), inset -2px 0 0 var(--c-warn); }
+.lap-row.aborted { opacity: 0.45; }
+.lap-row.aborted .lap-num, .lap-row.aborted .lap-time { text-decoration: line-through; text-decoration-color: var(--c-danger); }
+.abort-mark { margin-left: 3px; color: var(--c-danger); cursor: help; -webkit-text-decoration: none; text-decoration: none; }
 .lap-num { font-weight: 700; }
 /* R / C 選圈按鈕 */
 .rc { display: flex; gap: 3px; justify-content: flex-end; }
