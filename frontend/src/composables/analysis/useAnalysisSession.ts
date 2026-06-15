@@ -375,6 +375,14 @@ export function useAnalysisSession() {
   })
 
   // ── 模板用的小工具（在地化文字 / 上色 / 格式化）──────────────────────────────
+  // 壞圈 ⚠ 的 tooltip：原因 + 進圈第幾秒（例：「圈內 55.9s 處：距離計數器歸位 — 已排除分析」）
+  function abortTip(lap: Lap): string {
+    const a = lap.abortInfo
+    if (!a) return ''
+    const why = a.kind === 'teleport' ? L.value.abortTeleport : L.value.abortReset
+    return L.value.abortedAt.replace('{s}', (a.atMs / 1000).toFixed(1)).replace('{why}', why)
+  }
+
   // 把彎道診斷碼轉成在地化文字
   function causeLabels(row: CornerRow): string[] {
     return row.causes.map((c) => {
@@ -467,6 +475,6 @@ export function useAnalysisSession() {
     vehicleRef, vehicleCmp, vehHasCmp, refTag, cmpTag, optimal, mostInconsistent, unstableCorners,
     // 模板小工具
     causeLabels, lineFor, gearFor, segCls, apexClipCls, balanceTag, deltaCls, fmtPct, fmtDelta, tempColor, consPos,
-    badgeStyle, lineDot,
+    badgeStyle, lineDot, abortTip,
   }
 }

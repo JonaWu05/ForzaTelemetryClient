@@ -18,6 +18,9 @@
 // 起點/彎道偵測的演算法細節見 docs/分析原理-起點與彎道偵測.md。
 import type { Telemetry } from '../../types/telemetry'
 
+// 壞圈原因：'reset' = DistanceTraveled 中途歸位/重置；'teleport' = 位置瞬移(重生)。atMs = 進圈第幾毫秒觸發。
+export interface AbortInfo { kind: 'reset' | 'teleport'; atMs: number }
+
 export interface Lap {
   num: number          // 1-based 圈號
   startFrame: number   // frames[] 起始索引（含）—— 切片用，= 最近起點的那一幀
@@ -26,6 +29,7 @@ export interface Lap {
   endMs: number        // 終點線過線時刻（ms，跨幀內插）
   timeMs: number       // 圈速（毫秒）= endMs - startMs
   aborted: boolean     // 圈內有中途重置(reset-to-road)或瞬移 → 圈速/走線/投影皆不可信，分析時排除
+  abortInfo?: AbortInfo // aborted 時的原因與位置（給 tooltip 說明用）
 }
 
 export interface StartPoint { x: number; z: number; frame: number }
@@ -107,14 +111,16 @@ function trackHeading(frames: Telemetry[], i0: number): { hx: number; hz: number
 }
 
 // 圈內是否發生中途重置/瞬移（reset-to-road、重生）：DistanceTraveled 驟降，或相鄰幀位移過大。
-// 這種圈的圈速、座標投影、走線(DT 對位)全部不可信，要從分析排除。
-function lapAborted(frames: Telemetry[], sf: number, ef: number): boolean {
+// 回傳第一個觸發點的原因 + 進圈第幾毫秒（給 tooltip 用）；沒事回 null。這種圈的圈速、座標投影、
+// 走線(DT 對位)全部不可信，要從分析排除。
+function lapAbortInfo(frames: Telemetry[], sf: number, ef: number): AbortInfo | null {
   const tele2 = TELEPORT_M * TELEPORT_M
   for (let i = sf + 1; i <= ef; i++) {
-    if (frames[i].DistanceTraveled < frames[i - 1].DistanceTraveled - DT_RESET_DROP) return true
-    if (dist2(frames[i].PositionX, frames[i].PositionZ, frames[i - 1].PositionX, frames[i - 1].PositionZ) > tele2) return true
+    const atMs = frames[i].TimestampMS - frames[sf].TimestampMS
+    if (frames[i].DistanceTraveled < frames[i - 1].DistanceTraveled - DT_RESET_DROP) return { kind: 'reset', atMs }
+    if (dist2(frames[i].PositionX, frames[i].PositionZ, frames[i - 1].PositionX, frames[i - 1].PositionZ) > tele2) return { kind: 'teleport', atMs }
   }
-  return false
+  return null
 }
 
 // ── 起點 / 切圈 / 圈品質 ──────────────────────────────────────────────────────
@@ -194,10 +200,11 @@ export function analyze(frames: Telemetry[]): AnalysisResult {
   const laps: Lap[] = []
   for (let k = 0; k < bounds.length - 1; k++) {
     const a0 = bounds[k], a1 = bounds[k + 1]
+    const ab = lapAbortInfo(frames, a0.frame, a1.frame)
     laps.push({
       num: k + 1, startFrame: a0.frame, endFrame: a1.frame,
       startMs: a0.ms, endMs: a1.ms, timeMs: a1.ms - a0.ms,
-      aborted: lapAborted(frames, a0.frame, a1.frame),
+      aborted: ab !== null, abortInfo: ab ?? undefined,
     })
   }
 

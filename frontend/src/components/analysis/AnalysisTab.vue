@@ -23,7 +23,7 @@ const {
   hoverS, hoverChart, hoverPx, hoverInfo, hoverPos,
   vehicleRef, vehicleCmp, vehHasCmp, refTag, cmpTag, optimal, mostInconsistent, unstableCorners,
   causeLabels, lineFor, gearFor, segCls, apexClipCls, balanceTag, deltaCls, fmtPct, fmtDelta, tempColor, consPos,
-  badgeStyle, lineDot,
+  badgeStyle, lineDot, abortTip,
 } = useAnalysisSession()
 
 
@@ -323,7 +323,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
           <template v-if="!abMode">
             <div v-for="(lap, i) in laps" :key="i"
               :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx, iscmp: i === cmpIdx, aborted: lap.aborted }]">
-              <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="L.abortedLap">⚠</span></span>
+              <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="abortTip(lap)">⚠</span></span>
               <span class="lap-time">{{ fmtLap(lap.timeMs) }}</span>
               <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
                 {{ i === fastestIdxA ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
@@ -348,7 +348,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
               <template v-if="openA">
                 <div v-for="(lap, i) in laps" :key="'a' + i"
                   :class="['lap-row mono', { fastest: i === fastestIdxA, isref: i === refIdx && !abSwap, iscmp: i === refIdx && abSwap, aborted: lap.aborted }]">
-                  <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="L.abortedLap">⚠</span></span>
+                  <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="abortTip(lap)">⚠</span></span>
                   <span class="lap-time">{{ fmtLap(lap.timeMs) }}</span>
                   <span :class="lap.timeMs - fastestMs > 1 ? 'gap-pos' : 'gap-ok'">
                     {{ i === fastestIdxA ? '—' : '+' + ((lap.timeMs - fastestMs) / 1000).toFixed(3) }}
@@ -371,7 +371,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
               <template v-if="openB">
                 <div v-for="(lap, i) in lapsB" :key="'b' + i"
                   :class="['lap-row mono', { fastest: i === fastestIdxB, isref: i === bLapIdx && abSwap, iscmp: i === bLapIdx && !abSwap, aborted: lap.aborted }]">
-                  <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="L.abortedLap">⚠</span></span>
+                  <span class="lap-num">{{ lap.num }}<span v-if="lap.aborted" class="abort-mark" :title="abortTip(lap)">⚠</span></span>
                   <span class="lap-time">{{ fmtLap(lap.timeMs) }}</span>
                   <span :class="lap.timeMs - fastestMsB > 1 ? 'gap-pos' : 'gap-ok'">
                     {{ i === fastestIdxB ? '—' : '+' + ((lap.timeMs - fastestMsB) / 1000).toFixed(3) }}
