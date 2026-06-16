@@ -5,7 +5,7 @@ import { locale } from '../useI18n'
 
 export const EN = {
   load: 'Load recording', empty: 'Load a recording to analyze laps',
-  noLaps: 'No complete laps detected (need a closed circuit lapped at least twice)',
+  noLaps: 'No drivable data detected in this recording',
   laps: 'LAPS', lap: 'Lap', time: 'Time', gap: 'Gap', ref: 'REF', cmp: 'CMP',
   delta: 'DELTA-T  (ref vs cmp)', slower: 'slower', faster: 'faster',
   map: 'RACING LINE  ·  brake zones in red', dist: 'distance', start: 'start/finish',
@@ -41,7 +41,7 @@ export type AnalysisDict = typeof EN
 
 export const ZH: AnalysisDict = {
   load: '載入錄製檔', empty: '載入一個錄製檔開始分析圈速',
-  noLaps: '偵測不到完整圈（需要封閉賽道至少繞 2 圈）',
+  noLaps: '這份錄製偵測不到可分析的行駛資料',
   laps: '圈速', lap: '圈', time: '圈速', gap: '差距', ref: '參考', cmp: '比較',
   delta: 'DELTA-T  時間差（參考圈 vs 比較圈）', slower: '較慢', faster: '較快',
   map: '走線疊圖  ·  紅點為煞車區', dist: '距離', start: '起終點',

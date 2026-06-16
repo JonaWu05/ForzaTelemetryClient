@@ -39,7 +39,7 @@ function cycleBase() {
   tiles?.setOpacity(BASE_OPS[baseLevel.value])
 }
 // 比較圈走線上色開關（掉時間紅/撿時間綠）；關掉就純橙線
-const colorLoss = ref(true)
+const colorLoss = ref(false)
 function toggleLoss() { colorLoss.value = !colorLoss.value; redraw() }
 function lossColor(v: number): string {
   if (v > 0.4) return '#ff4757'    // 掉時間

@@ -208,6 +208,20 @@ export function analyze(frames: Telemetry[]): AnalysisResult {
     })
   }
 
+  // 開放賽道 / 點對點：車子不會繞回起終點，detectCrossings 收不到過線 → 一圈都切不出。
+  // 退而把「起點 → 最後一幀」整段當成 1 圈，讓單圈模式（速度/逐彎/走線/曲線）仍能分析；
+  // 點對點本來就沒有可比較的另一圈，沒有 delta/圈速對比是預期內。
+  if (laps.length === 0) {
+    const ef = frames.length - 1
+    const ab = lapAbortInfo(frames, start.frame, ef)
+    laps.push({
+      num: 1, startFrame: start.frame, endFrame: ef,
+      startMs: frames[start.frame].TimestampMS, endMs: frames[ef].TimestampMS,
+      timeMs: frames[ef].TimestampMS - frames[start.frame].TimestampMS,
+      aborted: ab !== null, abortInfo: ab ?? undefined,
+    })
+  }
+
   // 最快圈優先取乾淨圈（它是整條賽道參考的幾何基準，不能是壞圈）；全壞才退而求其次。
   let fastestLap = -1, best = Infinity
   laps.forEach((l, i) => { if (!l.aborted && l.timeMs < best) { best = l.timeMs; fastestLap = i } })

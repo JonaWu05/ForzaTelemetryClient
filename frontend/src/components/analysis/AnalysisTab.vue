@@ -14,7 +14,7 @@ import AnalysisMap from './AnalysisMap.vue'
 const {
   L,
   fileName, carName, frames, result, refIdx, cmpIdx, laps, fastestMs,
-  framesB, resultB, fileNameB, bLapIdx, lapsB, abMode, abSwap,
+  fileNameB, bLapIdx, lapsB, abMode, abSwap,
   refFrames, refLap, cmpFrames, cmpLap, openA, openB, fastestIdxA, fastestIdxB, fastestMsB,
   loadFile, loadFileB, clearB,
   activeProfileName, activeProfile, savingTrack, newTrackName, confirmSaveTrack, removeActiveTrack,
@@ -30,23 +30,41 @@ const {
 // 右側分析欄：每個面板可折疊，狀態存 localStorage（重開也記得）。
 // 預設只展開最常看的 delta-T + 逐彎，其餘收合 → 一進來不擁擠。
 const PANEL_KEY = 'analysis.panels'
+
+// 設定檔版本號
+const PANELS_VER = 1 
+
 const defaultPanels: Record<string, boolean> = { delta: true, trace: false, corners: true, optimal: false, cons: false, vehicle: false }
-const openPanel = ref<Record<string, boolean>>((() => {
-  try { return { ...defaultPanels, ...JSON.parse(localStorage.getItem(PANEL_KEY) || '{}') } }
-  catch { return { ...defaultPanels } }
-})())
+function loadPanels(): Record<string, boolean> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PANEL_KEY) || 'null')
+    if (saved && saved.v === PANELS_VER && saved.panels) {
+      return { ...defaultPanels, ...saved.panels }   // 合併：之後新增的面板鍵會自動取預設值
+    }
+  } catch { /* 解析失敗 → 用預設 */ }
+  return { ...defaultPanels }
+}
+const openPanel = ref<Record<string, boolean>>(loadPanels())
+function savePanels() {
+  try { localStorage.setItem(PANEL_KEY, JSON.stringify({ v: PANELS_VER, panels: openPanel.value })) }
+  catch { /* 隱私模式忽略 */ }
+}
 function togglePanel(k: string) {
   openPanel.value[k] = !openPanel.value[k]
-  try { localStorage.setItem(PANEL_KEY, JSON.stringify(openPanel.value)) } catch { /* 隱私模式忽略 */ }
+  savePanels()
   if ((k === 'delta' || k === 'trace') && openPanel.value[k]) redraw()   // 展開後畫布才有尺寸，補畫一次
 }
 
 // ── Canvas 繪製（delta-T + 數據曲線；走線圖交給 AnalysisMap）────────────────────
 const deltaCanvas = ref<HTMLCanvasElement | null>(null)
 const traceCanvas = ref<HTMLCanvasElement | null>(null)
-// 每張圖的繪圖座標（畫圖時記下，hover 時用來把像素 x 反推回賽道距離 s）
-let deltaGeo: { padL: number; plotW: number; maxS: number } | null = null
-let traceGeo: { padL: number; plotW: number; maxS: number } | null = null
+// 游標 overlay：游標線獨立一層畫布，hover 時只清空+畫一條線，不必重畫點數很多的底圖
+const deltaCursorCanvas = ref<HTMLCanvasElement | null>(null)
+const traceCursorCanvas = ref<HTMLCanvasElement | null>(null)
+// 每張圖的繪圖座標（畫圖時記下：hover 反推賽道距離 s、游標畫線的 x 與上下緣 y0/y1）
+type ChartGeo = { padL: number; plotW: number; maxS: number; y0: number; y1: number }
+let deltaGeo: ChartGeo | null = null
+let traceGeo: ChartGeo | null = null
 function onChartMove(e: MouseEvent, which: 'delta' | 'trace') {
   const geo = which === 'delta' ? deltaGeo : traceGeo
   if (!geo || geo.plotW <= 0) return
@@ -67,6 +85,34 @@ function setupCanvas(c: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: 
   return { ctx, w, h }
 }
 
+// 以「像素欄」min/max 抽樣：把 N 點縮到 ~2×plotW（每欄取最小+最大值，保留尖峰，
+// 如煞車點放、速度低谷），畫的點數與螢幕寬度掛鉤而非取樣率。只在底圖重畫時跑（非 hover）。
+function decimateMinMax(n: number, getS: (i: number) => number, getV: (i: number) => number,
+                       X: (s: number) => number, plotW: number): { s: number; v: number }[] {
+  const out: { s: number; v: number }[] = []
+  if (n <= 0) return out
+  if (n <= plotW * 2) { for (let i = 0; i < n; i++) out.push({ s: getS(i), v: getV(i) }); return out }
+  let curCol = -2, minI = 0, maxI = 0
+  const flush = () => {
+    const a = Math.min(minI, maxI), b = Math.max(minI, maxI)   // 依 x 先後輸出，保留垂直跨度
+    out.push({ s: getS(a), v: getV(a) })
+    if (b !== a) out.push({ s: getS(b), v: getV(b) })
+  }
+  for (let i = 0; i < n; i++) {
+    const col = Math.floor(X(getS(i)))
+    if (col !== curCol) {
+      if (curCol !== -2) flush()
+      curCol = col; minI = i; maxI = i
+    } else {
+      const v = getV(i)
+      if (v < getV(minI)) minI = i
+      if (v > getV(maxI)) maxI = i
+    }
+  }
+  flush()
+  return out
+}
+
 function drawDelta() {
   const c = deltaCanvas.value; if (!c) return
   const s = setupCanvas(c); if (!s) return
@@ -76,7 +122,7 @@ function drawDelta() {
   const padL = 48, padR = 12, padT = 14, padB = 22
   const plotW = w - padL - padR, plotH = h - padT - padB
   const maxS = pts[pts.length - 1].s || 1
-  deltaGeo = { padL, plotW, maxS }
+  deltaGeo = { padL, plotW, maxS, y0: padT, y1: padT + plotH }
   let maxAbs = 0
   for (const p of pts) maxAbs = Math.max(maxAbs, Math.abs(p.deltaMs))
   maxAbs = Math.max(maxAbs, 200) * 1.1   // 至少 ±0.2s，留 10% 邊
@@ -102,18 +148,21 @@ function drawDelta() {
   ctx.fillText(`${L.value.dist} 0m`, padL + 20, h - 14)
   ctx.fillText(`${Math.round(maxS)}m`, w - padR - 20, h - 14)
 
+  // 抽樣到螢幕寬度後再畫（fill 與 stroke 共用同一組點）
+  const dp = decimateMinMax(pts.length, (i) => pts[i].s, (i) => pts[i].deltaMs, x, plotW)
+
   // delta 曲線：填色（慢=暖色在上、快=綠在下）
   ctx.beginPath()
-  ctx.moveTo(x(pts[0].s), y(0))
-  for (const p of pts) ctx.lineTo(x(p.s), y(p.deltaMs))
-  ctx.lineTo(x(pts[pts.length - 1].s), y(0))
+  ctx.moveTo(x(dp[0].s), y(0))
+  for (const p of dp) ctx.lineTo(x(p.s), y(p.v))
+  ctx.lineTo(x(dp[dp.length - 1].s), y(0))
   ctx.closePath()
   ctx.fillStyle = 'rgba(255,165,2,0.10)'
   ctx.fill()
 
   ctx.beginPath()
-  for (let i = 0; i < pts.length; i++) {
-    const px = x(pts[i].s), py = y(pts[i].deltaMs)
+  for (let i = 0; i < dp.length; i++) {
+    const px = x(dp[i].s), py = y(dp[i].v)
     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
   }
   ctx.strokeStyle = THEME.warn; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.stroke()
@@ -136,12 +185,7 @@ function drawDelta() {
   ctx.font = 'bold 12px Consolas, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'top'
   ctx.fillText(`${finalDelta >= 0 ? '+' : ''}${(finalDelta / 1000).toFixed(3)}s`, w - padR - 4, padT + 2)
 
-  // 同步游標：垂直白線
-  if (hoverS.value != null) {
-    const hx = x(Math.max(0, Math.min(maxS, hoverS.value)))
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.setLineDash([])
-    ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + plotH); ctx.stroke()
-  }
+  // 游標線改由 overlay canvas 畫（drawCursors），底圖不再隨 hover 重畫
 }
 
 // 多通道數據曲線：三個帶（車速 / 油門煞車 / 檔位），ref 藍 cmp 橙，共用賽道距離橫軸。
@@ -160,7 +204,7 @@ function drawTrace() {
   const hSpeed = totalH * 0.42, hPedal = totalH * 0.32, hGear = totalH - hSpeed - hPedal - gap * 2
   const ySpeedTop = padT, yPedalTop = ySpeedTop + hSpeed + gap, yGearTop = yPedalTop + hPedal + gap
   const maxS = main.s[main.s.length - 1] || 1
-  traceGeo = { padL, plotW, maxS }
+  traceGeo = { padL, plotW, maxS, y0: ySpeedTop, y1: yGearTop + hGear }
   const X = (sv: number) => padL + (sv / maxS) * plotW
 
   // 車速軸範圍（兩條一起取，對齊 20 的整數）
@@ -179,15 +223,24 @@ function drawTrace() {
   const line = (t: TraceChannels, ch: number[], Y: (v: number) => number, color: string, width: number, alpha: number, step = false) => {
     ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'
     ctx.beginPath()
-    let started = false, py = 0
-    for (let i = 0; i < t.s.length; i++) {
-      const v = ch[i]
-      if (step && ch === t.gear && (v <= 0 || v > 10)) { started = false; continue }  // 空檔不連線
-      const px = X(t.s[i]), y = Y(v)
-      if (!started) { ctx.moveTo(px, y); started = true }
-      else if (step) { ctx.lineTo(px, py); ctx.lineTo(px, y) }  // 階梯：先平移再升降
-      else ctx.lineTo(px, y)
-      py = y
+    if (step) {
+      // 階梯（檔位）：值分段常數，空檔斷線。換檔少，維持逐點掃描即可
+      let started = false, py = 0
+      for (let i = 0; i < t.s.length; i++) {
+        const v = ch[i]
+        if (v <= 0 || v > 10) { started = false; continue }  // 空檔不連線
+        const px = X(t.s[i]), y = Y(v)
+        if (!started) { ctx.moveTo(px, y); started = true }
+        else { ctx.lineTo(px, py); ctx.lineTo(px, y) }  // 先平移再升降
+        py = y
+      }
+    } else {
+      // 連續通道（車速/油門/煞車）：抽樣到螢幕寬度，點數與取樣率脫鉤
+      const dp = decimateMinMax(t.s.length, (i) => t.s[i], (i) => ch[i], X, plotW)
+      for (let i = 0; i < dp.length; i++) {
+        const px = X(dp[i].s), y = Y(dp[i].v)
+        if (i === 0) ctx.moveTo(px, y); else ctx.lineTo(px, y)
+      }
     }
     ctx.stroke(); ctx.restore()
   }
@@ -225,12 +278,7 @@ function drawTrace() {
   ctx.fillText('G' + gmax, padL - 4, yGearTop + 5)
   ctx.fillText('G1', padL - 4, yGearTop + hGear - 4)
 
-  // 同步游標：垂直白線，貫穿三帶
-  if (hoverS.value != null) {
-    const hx = X(Math.max(0, Math.min(maxS, hoverS.value)))
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1
-    ctx.beginPath(); ctx.moveTo(hx, ySpeedTop); ctx.lineTo(hx, yGearTop + hGear); ctx.stroke()
-  }
+  // 游標線改由 overlay canvas 畫（drawCursors），底圖不再隨 hover 重畫
 }
 
 // 走線圖改用 Leaflet 元件（AnalysisMap）；這裡負責 delta-T + 數據曲線兩張畫布
@@ -238,9 +286,39 @@ function drawTrace() {
 let rafId = 0
 function redraw() {
   if (rafId) return
-  rafId = requestAnimationFrame(() => { rafId = 0; drawDelta(); drawTrace() })
+  rafId = requestAnimationFrame(() => { rafId = 0; drawDelta(); drawTrace(); drawCursorsNow() })
 }
-watch([deltaPts, refIdx, cmpIdx, bLapIdx, abSwap, hoverS], redraw)
+// 底圖只在「資料/選圈」變動時重畫；hoverS 不在此列（游標走 overlay，見下）
+watch([deltaPts, refIdx, cmpIdx, bLapIdx, abSwap], redraw)
+
+// ── 同步游標 overlay：只清空+畫一條垂直線，不碰點數很多的底圖 ──────────────────
+function drawOneCursor(canvas: HTMLCanvasElement | null, geo: ChartGeo | null) {
+  if (!canvas) return
+  const ctx = canvas.getContext('2d'); if (!ctx) return
+  const w = canvas.clientWidth, h = canvas.clientHeight
+  if (!w || !h) return   // 面板收合 → 0 尺寸，跳過
+  const dpr = window.devicePixelRatio || 1
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  const s = hoverS.value
+  if (s == null || !geo || geo.maxS <= 0) return
+  const hx = geo.padL + Math.max(0, Math.min(geo.maxS, s)) / geo.maxS * geo.plotW
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.setLineDash([])
+  ctx.beginPath(); ctx.moveTo(hx, geo.y0); ctx.lineTo(hx, geo.y1); ctx.stroke()
+}
+function drawCursorsNow() {
+  drawOneCursor(deltaCursorCanvas.value, deltaGeo)
+  drawOneCursor(traceCursorCanvas.value, traceGeo)
+}
+let cursorRaf = 0
+function drawCursors() {
+  if (cursorRaf) return
+  cursorRaf = requestAnimationFrame(() => { cursorRaf = 0; drawCursorsNow() })
+}
+watch(hoverS, drawCursors)
 
 // delta-T 畫布在載入檔後才掛載，故用 watch 在它出現時才接 ResizeObserver，
 // 否則放大視窗時 canvas 不會重繪、底圖被拉伸而模糊。
@@ -417,6 +495,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
           </div>
           <div v-show="openPanel.delta" class="cv-box">
             <canvas ref="deltaCanvas" class="cv" @mousemove="onChartMove($event, 'delta')" @mouseleave="onChartLeave"></canvas>
+            <canvas ref="deltaCursorCanvas" class="cv cv-cursor"></canvas>
             <div v-if="hoverChart === 'delta' && hoverInfo" class="hover-readout mono" :style="{ left: hoverPx + 'px' }">
               <b>{{ Math.round(hoverInfo.main.speed) }}</b>km/h
               <span v-if="hoverInfo.refSpeed != null" class="ro-ref">R{{ Math.round(hoverInfo.refSpeed) }}</span>
@@ -441,6 +520,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
           </div>
           <div v-show="openPanel.trace" class="cv-box">
             <canvas ref="traceCanvas" class="cv" @mousemove="onChartMove($event, 'trace')" @mouseleave="onChartLeave"></canvas>
+            <canvas ref="traceCursorCanvas" class="cv cv-cursor"></canvas>
             <div v-if="hoverChart === 'trace' && hoverInfo" class="hover-readout mono" :style="{ left: hoverPx + 'px' }">
               <b>{{ Math.round(hoverInfo.main.speed) }}</b>km/h
               <span v-if="hoverInfo.refSpeed != null" class="ro-ref">R{{ Math.round(hoverInfo.refSpeed) }}</span>
@@ -732,6 +812,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null })
 /* 圖表 + 同步游標讀數的定位容器 */
 .cv-box { position: relative; flex: 1; min-height: 0; width: 100%; }
 .cv { display: block; width: 100%; height: 100%; }
+.cv-cursor { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 /* 同步游標浮出讀數：跟著游標 x、釘在圖上方 */
 .hover-readout {
   position: absolute; top: 2px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;

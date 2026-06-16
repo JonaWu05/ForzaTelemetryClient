@@ -1,6 +1,6 @@
 ﻿// 根元件：管理分頁切換（儀錶/資料/地圖/設定/說明）、UDP 遙測資料接收與 shallowReactive 狀態，以及下方 Panel 的顯示配置
 <script lang="ts" setup>
-import { shallowReactive, reactive, onMounted, ref, computed, watch, type Component } from 'vue'
+import { shallowReactive, reactive, onMounted, ref, computed, type Component } from 'vue'
 import type { Telemetry } from './types/telemetry'
 import { getVehicleName } from './data/carOrdinals'
 import TrackMap from './components/TrackMap.vue'
