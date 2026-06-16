@@ -10,3 +10,6 @@ frontend/package.json.md5
 frontend/public/maps/
 
 .claude/
+
+*.exe
+__pycache__/
