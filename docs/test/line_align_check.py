@@ -10,6 +10,8 @@ findStartPoint 退用「第一個在動的幀」，這原點不在賽道幾何�
   python docs/test/line_align_check.py <檔案或資料夾> [northTrack.json路徑]
 """
 import json, math, os, sys, glob
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from forza_rec import load   # 共用錄製檔讀取（自動辨識二進位 FZT1 / 舊 JSONL）
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GEOM = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "frontend", "src", "data", "northTrack.json")
@@ -20,10 +22,6 @@ GXMIN, GXMAX, GZMIN, GZMAX = min(cx), max(cx), min(cz), max(cz)
 
 
 def d2(ax, az, bx, bz): return (ax - bx) ** 2 + (az - bz) ** 2
-
-
-def load(p):
-    return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
 
 
 def find_start(F):

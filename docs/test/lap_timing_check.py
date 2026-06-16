@@ -15,24 +15,13 @@ r"""刷圈計時回歸對照腳本（P0 修正驗證用）。
   python docs/test/lap_timing_check.py <檔案或資料夾>
 """
 import json, sys, os, math, glob
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from forza_rec import load   # 共用錄製檔讀取（自動辨識二進位 FZT1 / 舊 JSONL）
 
 GATE_R = 45.0
 AWAY_D = 200.0
 R2 = GATE_R * GATE_R
 AWAY2 = AWAY_D * AWAY_D
-
-
-def load(path):
-    out = []
-    with open(path, "r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    out.append(json.loads(line))
-                except Exception:
-                    pass
-    return out
 
 
 def dist2(ax, az, bx, bz):

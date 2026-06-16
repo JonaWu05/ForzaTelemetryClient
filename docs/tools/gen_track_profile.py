@@ -16,6 +16,7 @@
 產生後務必在 App 裡疊圖目視確認:彎位置、L/R 方向、輪廓是否貼合。
 """
 import json, math, argparse, statistics
+from forza_rec import load   # 共用錄製檔讀取（自動辨識二進位 FZT1 / 舊 JSONL）
 
 # ── 可調參數 ──────────────────────────────────────────────────────────────
 NST            = 480     # 中心線取樣站數(整圈切幾段)
@@ -28,17 +29,6 @@ APEX_MIN_SEP_M = 50      # 兩個 apex 至少相距(公尺),避免同一彎抓�
 CORNER_FLOOR   = 0.4     # 由 apex 往兩側展開到「曲率掉到峰值×此值」當進/出彎邊界
 CORNER_MAX_M   = 380     # 進/出彎單側展開上限(公尺)
 DOWNSAMPLE     = 3       # 幾何(畫圖用)降採樣:每 N 站取一點
-
-
-def load(fn):
-    """讀 JSONL(每行一筆遙測)。"""
-    rows = []
-    with open(fn, encoding="utf-8") as f:
-        for line in f:
-            s = line.strip()
-            if s:
-                rows.append(json.loads(s))
-    return rows
 
 
 def hyp(ax, az, bx, bz):
