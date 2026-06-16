@@ -13,6 +13,8 @@ export function useReplay() {
   const fileName    = ref('')
 
   let _timer: ReturnType<typeof setInterval> | null = null
+  let _wallAnchor = 0   // 上次錨定時的 performance.now()（牆鐘 ms）
+  let _dataAnchor = 0   // 上次錨定時 frames[head] 的 TimestampMS（資料時刻 ms）
 
   const currentFrame = computed<Telemetry | null>(() =>
     frames.value.length ? frames.value[head.value] : null
@@ -56,15 +58,34 @@ export function useReplay() {
     mode.value = 'replay'
   }
 
+  // 用「資料時刻(TimestampMS)」驅動播放，而非固定步距：與錄製取樣率(30/60Hz)脫鉤，
+  // 1× 永遠等於真實速度。錨點 =(牆鐘, 該幀資料時刻)，每 tick 依牆鐘經過×倍率推進到對應幀。
+  function _anchor() {
+    _wallAnchor = performance.now()
+    _dataAnchor = frames.value[head.value]?.TimestampMS ?? 0
+  }
+
+  function _tick() {
+    const fr = frames.value
+    const n = fr.length
+    if (n < 2) { pause(); return }
+    const target = _dataAnchor + (performance.now() - _wallAnchor) * playbackRate.value
+    let h = head.value
+    while (h < n - 1) {
+      const dt = fr[h + 1].TimestampMS - fr[h].TimestampMS
+      // 時刻回跳或巨大跳躍(跨 race session / reset)→ 前進一幀並重新錨定，避免卡住或暴衝
+      if (dt < 0 || dt > 1000) { head.value = h + 1; _anchor(); return }
+      if (fr[h + 1].TimestampMS <= target) h++
+      else break
+    }
+    if (h !== head.value) head.value = h
+    if (h >= n - 1) pause()
+  }
+
   function _startTimer() {
     if (_timer) clearInterval(_timer)
-    _timer = setInterval(() => {
-      if (head.value >= frames.value.length - 1) {
-        pause()
-        return
-      }
-      head.value++
-    }, 33 / playbackRate.value)
+    _anchor()
+    _timer = setInterval(_tick, 16)   // ~60Hz 推進 head；實際前進幾幀由資料時刻決定
   }
 
   function play() {
@@ -85,13 +106,12 @@ export function useReplay() {
 
   function seek(index: number) {
     head.value = Math.max(0, Math.min(index, frames.value.length - 1))
+    if (playing.value) _anchor()   // 拖動後重新錨定，避免下個 tick 依舊錨點暴跳
   }
 
   function setRate(r: number) {
-    const wasPlaying = playing.value
-    if (wasPlaying) pause()
     playbackRate.value = r
-    if (wasPlaying) play()
+    if (playing.value) _anchor()   // 從當前位置以新倍率重新起算（tick 間隔固定，免重啟 timer）
   }
 
   function setMode(m: ReplayMode) {
