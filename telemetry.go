@@ -106,6 +106,9 @@ type ForzaTelemetry struct {
 	_ byte
 }
 
+// forzaPacketSize 是 FH6 一個 UDP 封包的固定長度（官方 324-byte 規格）
+const forzaPacketSize = 324
+
 // f32 從位元組陣列的 off 位置讀出 little-endian float32
 func f32(b []byte, off int) float32 {
 	return math.Float32frombits(binary.LittleEndian.Uint32(b[off:]))

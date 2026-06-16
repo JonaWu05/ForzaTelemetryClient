@@ -52,8 +52,10 @@ func (a *App) startUDP(addr string) error {
 	return nil
 }
 
-// listenForza 內部兩個 goroutine 分工：一個全速收包只留最新一筆，
-// 主迴圈每 33ms（對齊前端 30Hz）才推送一次，避免無效推送
+// listenForza 內部兩個 goroutine 分工：
+//
+//	收包 goroutine：全速收包 → 全速錄製(寫原始封包)，並只留最新一筆給 UI
+//	主迴圈：每 33ms（對齊前端 30Hz）把最新一筆推送一次，避免無效推送
 func (a *App) listenForza(ctx context.Context, conn *net.UDPConn, done chan struct{}) {
 	defer close(done) // 最後才執行（defer LIFO）：確保 conn 已關閉、埠已釋放後才通知
 	defer conn.Close()
@@ -79,16 +81,30 @@ func (a *App) listenForza(ctx context.Context, conn *net.UDPConn, done chan stru
 			if err != nil {
 				return
 			}
-			if n < 324 {
+			if n < forzaPacketSize {
 				continue
 			}
-			pkt := parseForza(buf[:324])
-			if pkt.IsRaceOn == 1 {
-				pktMu.Lock()
-				current = pkt
-				hasNew = true
-				pktMu.Unlock()
+			pkt := parseForza(buf[:forzaPacketSize])
+			if pkt.IsRaceOn != 1 {
+				continue
 			}
+			// 全速錄製：每個 race 封包的原始位元組直接寫入（不經 UI 的 33ms 節流，保留 60Hz）。
+			// Write 會同步複製進緩衝，回傳後 buf 才被下次 ReadFromUDP 覆蓋，故安全。
+			a.recMu.Lock()
+			if a.recActive && a.recWriter != nil {
+				_, _ = a.recWriter.Write(buf[:forzaPacketSize])
+				a.recPktCount++
+				if a.recPktCount >= recFlushEvery {
+					a.recWriter.Flush() // 約每秒落盤一次，限縮當掉/斷電時的尾段損失
+					a.recPktCount = 0
+				}
+			}
+			a.recMu.Unlock()
+			// UI：只留最新一筆，由 ticker 節流推送
+			pktMu.Lock()
+			current = pkt
+			hasNew = true
+			pktMu.Unlock()
 		}
 	}()
 
@@ -97,18 +113,13 @@ func (a *App) listenForza(ctx context.Context, conn *net.UDPConn, done chan stru
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			// 只負責「推送 UI」(對齊前端 30Hz)；錄製已移到收包 goroutine 全速寫入
 			pktMu.Lock()
 			if hasNew {
 				data := current
 				hasNew = false
 				pktMu.Unlock()
 				runtime.EventsEmit(a.ctx, "forza-data", data)
-				a.recMu.Lock()
-				if a.recActive && a.recEnc != nil {
-					// Encode 直接把 JSON + '\n' 寫進緩衝，每幀零中間配置
-					_ = a.recEnc.Encode(data)
-				}
-				a.recMu.Unlock()
 			} else {
 				pktMu.Unlock()
 			}
